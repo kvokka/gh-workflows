@@ -1,0 +1,72 @@
+# Runs the global Git hooks of the owner's dotfiles together with those of the calling project.
+name: Git hooks
+
+on:
+  workflow_call:
+    inputs:
+      prepare:
+        description: Command that installs what the project's own hooks need besides its mise tools, such as `npm ci`.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-git-hooks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  hooks:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      # The round trip through JSON hides both properties from actionlint 1.7.12, which rejects them as unknown.
+      - name: Check out the scripts of this workflow
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          path: .shared-hooks/gh-workflows
+          persist-credentials: false
+      # The only pin of the global hooks. Renovate moves it along the default branch of the dotfiles.
+      - name: Check out the global hooks
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: kvokka/dotfiles
+          ref: ba569720604a54a64800dba7dc381edc8ac73241 # master
+          path: .shared-hooks/dotfiles
+          persist-credentials: false
+      - name: Move the shared files out of the project
+        id: shared
+        run: bash .shared-hooks/gh-workflows/.github/lib/git-hooks/move.sh
+      # This step knows only the project. With a mise.lock it installs with --locked, which refuses the global tools.
+      - name: Install the tools of the project
+        uses: jdx/mise-action@v5.8.0
+        with:
+          cache_key_prefix: git-hooks-${{ steps.shared.outputs.tools-hash }}
+          # Save after the next step, so the cache holds the global tools too.
+          cache_save_post: true
+          env: false
+          add_shims_to_path: false
+      - name: Install the tools of the global hooks
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$SHARED_HOOKS/gh-workflows/.github/lib/git-hooks/install.sh"
+      - name: Prepare the project
+        if: inputs.prepare != ''
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: mise exec -- bash -euo pipefail -c "$PREPARE"
+      - name: Check files, commit messages and history
+        run: bash "$SHARED_HOOKS/gh-workflows/.github/lib/git-hooks/check.sh"

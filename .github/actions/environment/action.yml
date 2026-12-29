@@ -1,0 +1,27 @@
+name: Report environment variables
+description: Compare project variables and shared defaults in one pull request comment.
+inputs:
+  standards:
+    description: Path in the workspace to a shared catalog. The project's own standards/environment.toml adds to it.
+    default: ''
+runs:
+  using: composite
+  steps:
+    # Every tool comes from the mise.toml and lockfile of this repository. The calling project can't change them.
+    - uses: jdx/mise-action@v5.8.0
+      with:
+        working_directory: ${{ github.action_path }}/../../..
+        # The next step installs just the tools it runs, and only for itself.
+        install: false
+        cache: false
+        env: false
+        add_shims_to_path: false
+    - name: Compare environment variables
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+        MISE_LOCKED: '1'
+        STANDARDS: ${{ inputs.standards }}
+        PYTHONPATH: ${{ github.action_path }}/../../lib
+      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python gh -- python3 -B "$GITHUB_ACTION_PATH/environment.py"

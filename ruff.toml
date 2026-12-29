@@ -1,0 +1,5 @@
+# Entry points add these directories to the import path.
+src = [".github/actions/*", ".github/lib", "checks", "tests"]
+
+[lint]
+select = ["B", "E9", "EXE", "F", "PLE"]

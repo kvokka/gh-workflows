@@ -1,0 +1,11 @@
+[check]
+description = "Run the tests and scan the tools and actions for known vulnerabilities"
+depends = ["test", "audit"]
+
+[test]
+description = "Run the tests in a random order. Add --seed NUMBER to repeat one"
+run = "python3 -B tests/run.py"
+
+[audit]
+description = "Scan the tools and actions for known vulnerabilities"
+run = "python3 -B tests/audit.py"

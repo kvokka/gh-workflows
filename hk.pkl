@@ -1,0 +1,11 @@
+/// The hooks of this repository alone. The global ones come from the dotfiles of the owner.
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+steps {
+  ["ruff"] = Builtins.ruff
+  // Other projects install these three and call them by name.
+  ["markers"] { check = "checks/bin/check-markers" }
+  ["file_lines"] { check = "checks/bin/check-file-lines {{files}}" }
+  ["changelog"] { check = "checks/bin/check-changelog" }
+}
