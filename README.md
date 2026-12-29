@@ -196,11 +196,11 @@ It never looks for laws or presets outside the repository. A project without law
   the installed version of a short one.
 - **Actions**, by `mise audit` too, in the workflows and in each `action.yml`. A commit hash needs its release in the comment, as in
   `# v7.0.1`.
-- **Packages** in `bun.lock`, by `bun audit` of the version that the project pins in a configuration of mise. The report
-  lists every other lockfile as not scanned. [Renovate](#renovate-preset) looks up the direct packages there.
+- **Packages** in `bun.lock` by `bun audit` and in `package-lock.json` by `npm audit`, in the versions of Bun and Node that
+  the project pins in a configuration of mise. The report lists every other lockfile as not scanned. [Renovate](#renovate-preset) looks up the direct packages there.
 
-It reads these files as data. It never loads the configuration of the project. Bun gets a copy of the lockfile and nothing
-else. Tools that a machine has from elsewhere don't count.
+It reads these files as data. It never loads the configuration of the project. Bun and npm get a copy of the lockfile and
+nothing else. Tools that a machine has from elsewhere don't count.
 
 For each finding the report says whether an update helps, and folds the ones without a fix. It lists what no source
 covers. If a file or a source gave no answer, it calls the scan incomplete and the command exits with 1. With findings

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -B
 """Print the known vulnerabilities of the tools, actions and packages that a repository pins, as Markdown.
 
-The command reads the files as data. It asks mise audit about tools and actions, and Bun about its own lockfile. Exit
+The command reads the files as data. It asks mise audit about tools and actions, and Bun and npm about their lockfiles. Exit
 status: 0 the scan is complete, also with findings, 1 a part of it could not run.
 """
 

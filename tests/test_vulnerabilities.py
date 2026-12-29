@@ -1,4 +1,4 @@
-"""Run report-vulnerabilities on disposable repositories with recorded answers of mise and Bun."""
+"""Run report-vulnerabilities on disposable repositories with recorded answers of mise, Bun and npm."""
 
 import json
 import os
@@ -31,6 +31,12 @@ LOCK = """{
 """
 
 
+NPM_LOCK = json.dumps({"lockfileVersion": 3, "packages": {
+    "": {"name": "demo", "version": "1.0.0"}, "node_modules/left": {"version": "1.2.0"},
+    "node_modules/app/node_modules/left": {"version": "1.3.0"}, "node_modules/@o/right": {"version": "2.0.0"},
+}})
+
+
 def package(limits, name="GHSA-aaaa-bbbb-cccc", severity="critical"):
     """Return an advisory as bun audit lists it."""
     return {"id": 1, "url": f"{scan.SERVER}/advisories/{name}", "title": "Prototype pollution", "severity": severity, "vulnerable_versions": limits}
@@ -50,7 +56,7 @@ class Vulnerabilities(unittest.TestCase):
         self.env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "HOME": temp.name, "LANG": "C.UTF-8",
                     "GIT_CONFIG_NOSYSTEM": "1", "GH_TOKEN": "synthetic"}
         subprocess.run(["git", "init", "-q"], cwd=self.root, env=self.env, check=True)
-        self.bun = ("{}", "", 0)
+        self.packages = ("{}", "", 0)
         self.mise(EMPTY)
 
     def write(self, name, text):
@@ -66,11 +72,11 @@ class Vulnerabilities(unittest.TestCase):
         """Answer the first question with one report and the question about the latest releases with another."""
         self.program("mise", f"""
 if sys.argv[1] == "exec":
-    with open({str(self.base / "bun")!r}, "a") as log:
+    with open({str(self.base / "packages")!r}, "a") as log:
         log.write(json.dumps([sys.argv[2:], sorted(os.listdir()), "GH_TOKEN" in os.environ]) + "\\n")
     if open("package.json").read() != "{{}}":
         sys.exit("error: No package.json was found")
-    output, errors, code = {self.bun!r}
+    output, errors, code = {self.packages!r}
     sys.stderr.write(errors)
     print(output)
     sys.exit(code)
@@ -120,31 +126,46 @@ sys.exit({status!r} if {status!r} is not None and not latest else bool(report["v
         self.assertIn("The latest release has it too.", folded)
         self.assertEqual(self.asked()[1], ["jq@latest", "yq@latest"])
 
-    def test_packages_of_bun(self):
-        self.write("mise.toml", '[tools]\nbun = "1.5.0"\n')
-        self.write("web/bun.lock", LOCK)
-        self.write("web/.npmrc", "registry=https://bad.example\n")
-        self.write("web/package.json", '{"scripts": {"preinstall": "touch ran"}}')
-        self.bun = (json.dumps({"left": [package(">=0.1.0 <0.5.0 || >=1.0.0 <1.2.10")],
-                                "@o/right": [package(">=2.0.0", "GHSA-dddd-eeee-ffff", "moderate")]}), "", 1)
-        self.mise(EMPTY)
-        body = self.report()
-        helped, _, folded = body.partition("<details>")
-        self.assertIn("- `left` `1.2.0` in `web/bun.lock`: [`GHSA-aaaa-bbbb-cccc`](https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc) · "
-                      "critical · `Prototype pollution`. Update to `1.2.10`.", helped)
-        # Another copy of the package has the fix.
-        self.assertNotIn("1.3.0", body)
-        self.assertIn("`@o/right` `2.0.0` in `web/bun.lock`: [`GHSA-dddd-eeee-ffff`]", folded)
-        self.assertIn("medium · `Prototype pollution`. The advisory names no fixed release.", folded)
-        self.assertIn("Scanned 1 tool, 0 actions and the packages of `web/bun.lock`.", body)
-        call, = (self.base / "bun").read_text().splitlines()
-        # Bun sees no settings or scripts of the project and gets no token.
-        self.assertEqual(json.loads(call), [["bun@1.5.0", "--", "bun", "audit", "--json"], ["bun.lock", "package.json"], False])
+    def test_packages(self):
+        """Both managers answer the same question in their own words."""
+        left, right = [package(">=0.1.0 <0.5.0 || >=1.0.0 <1.2.10")], [package(">=2.0.0", "GHSA-dddd-eeee-ffff", "moderate")]
+        npm = {"auditReportVersion": 2, "vulnerabilities": {
+            # npm has an entry for each range, and the plain name of a package for one that depends on it.
+            "left": {"via": [entry | {"range": part} for entry in left for part in entry["vulnerable_versions"].split(" || ")]},
+            "@o/right": {"via": [entry | {"range": entry["vulnerable_versions"]} for entry in right]}, "app": {"via": ["left"]}}}
+        for file, lock, tool, command, answer in (
+            ("bun.lock", LOCK, "bun", ["bun", "audit", "--json"], {"left": left, "@o/right": right}),
+            ("package-lock.json", NPM_LOCK, "node", ["npm", "audit", "--package-lock-only", "--json"], npm),
+        ):
+            with self.subTest(file=file):
+                name = f"{tool}/{file}"
+                self.write("mise.toml", f'[tools]\n{tool} = "1.5.0"\n')
+                self.write(name, lock)
+                self.write(f"{tool}/.npmrc", "registry=https://bad.example\n")
+                self.write(f"{tool}/package.json", '{"scripts": {"preinstall": "touch ran"}}')
+                self.packages = (json.dumps(answer), "", 1)
+                self.mise(EMPTY)
+                body = self.report()
+                helped, _, folded = body.partition("<details>")
+                self.assertEqual(helped.count("`left`"), 1)
+                self.assertIn(f"- `left` `1.2.0` in `{name}`: [`GHSA-aaaa-bbbb-cccc`](https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc) · "
+                              "critical · `Prototype pollution`. Update to `1.2.10`.", helped)
+                # Another copy of the package has the fix.
+                self.assertNotIn("1.3.0", body)
+                self.assertIn(f"`@o/right` `2.0.0` in `{name}`: [`GHSA-dddd-eeee-ffff`]", folded)
+                self.assertIn("medium · `Prototype pollution`. The advisory names no fixed release.", folded)
+                self.assertIn(f"Scanned 1 tool, 0 actions and the packages of `{name}`.", body)
+                call, = (self.base / "packages").read_text().splitlines()
+                # The manager sees no settings or scripts of the project and gets no token.
+                self.assertEqual(json.loads(call), [[f"{tool}@1.5.0", "--", *command], sorted([file, "package.json"]), False])
+                (self.base / "packages").unlink()
+                (self.root / name).unlink()
 
-    def test_bun_lockfile_without_a_pinned_bun_is_not_scanned(self):
+    def test_lockfile_without_its_pinned_manager_is_not_scanned(self):
         self.write("bun.lock", LOCK)
-        self.assertIn("Nobody scanned the packages of `bun.lock` here.", self.report())
-        self.assertFalse((self.base / "bun").exists())
+        self.write("web/package-lock.json", NPM_LOCK)
+        self.assertIn("Nobody scanned the packages of `bun.lock`, `web/package-lock.json` here.", self.report())
+        self.assertFalse((self.base / "packages").exists())
 
     def test_scan_that_cannot_run_is_no_clean_result(self):
         self.write("mise.toml", '[tools]\njq = "1.8.2"\n')
@@ -160,15 +181,23 @@ sys.exit({status!r} if {status!r} is not None and not latest else bool(report["v
                 body = self.report(1)
                 self.assertIn(failure, body)
                 self.assertIn(cause, body)
-        self.write("mise.toml", '[tools]\nbun = "1.5.0"\n')
-        self.write("bun.lock", LOCK)
-        for name, errors in (("network", "error: POST https://registry.npmjs.org - ConnectionRefused\n"), ("lockfile", "error: failed to parse lockfile\n")):
-            with self.subTest(name):
-                self.bun = ("", errors, 1)
+        for tool, file, answer, cause in (
+            ("bun", "bun.lock", ("", "error: ConnectionRefused\n", 1), "bun audit of bun.lock failed: error: ConnectionRefused"),
+            ("bun", "bun.lock", ("", "error: failed to parse lockfile\n", 1), "bun audit of bun.lock failed: error: failed to parse lockfile"),
+            ("node", "package-lock.json", ('{"message": "request failed", "error": {"summary": ""}}', "npm error\n", 1),
+             "npm audit of package-lock.json failed: request failed"),
+            ("node", "package-lock.json", ('{"error": {"code": "ENOLOCK", "summary": "This command requires a lockfile."}}', "", 1),
+             "npm audit of package-lock.json failed: This command requires a lockfile."),
+        ):
+            with self.subTest(cause):
+                self.write("mise.toml", f'[tools]\n{tool} = "1.5.0"\n')
+                self.write(file, "{}")
+                self.packages = answer
                 self.mise(EMPTY)
                 body = self.report(1)
-                self.assertIn(f"- `bun audit of bun.lock failed: {errors.strip()}`", body)
+                self.assertIn(f"- `{cause}`", body)
                 self.assertIn("Scanned 1 tool and 0 actions.", body)
+                (self.root / file).unlink()
         (self.bin / "mise").unlink()
         self.env["PATH"] = f"{self.bin}:/usr/bin:/bin"
         for name in ("yq", "python3"):
@@ -178,7 +207,7 @@ sys.exit({status!r} if {status!r} is not None and not latest else bool(report["v
     def test_finding_survives_the_failure_of_the_other_source(self):
         self.write("mise.toml", '[tools]\nyq = "4.1.0"\nbun = "1.5.0"\n')
         self.write("bun.lock", LOCK)
-        self.bun = ("", "error: timeout", 1)
+        self.packages = ("", "error: timeout", 1)
         self.mise({"vulnerabilities": [advisory("yq", "4.1.0")], "unchecked": []})
         body = self.report(1)
         self.assertIn("The latest release fixes it.", body)
@@ -279,7 +308,7 @@ yq = "4.1.0"
                        cwd=self.root, env=self.env, check=True)
         for broken in (False, True):
             with self.subTest(broken=broken):
-                self.bun = ("", "error: timeout", 1) if broken else ("{}", "", 0)
+                self.packages = ("", "error: timeout", 1) if broken else ("{}", "", 0)
                 self.mise({"vulnerabilities": [advisory("yq", "4.1.0")], "unchecked": []})
                 output = self.base / f"output{broken}"
                 result = subprocess.run(

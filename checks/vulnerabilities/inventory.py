@@ -19,10 +19,8 @@ VERSION = re.compile(r"v?\d[\w.+-]*|latest|lts|stable")
 ACTION = re.compile(r"([\w.-]+/[\w.-]+)(?:/[\w./-]+)?@([\w./-]+)")
 
 
-BUN = "bun.lock"
-# Nothing that a project already has looks these up without a new tool.
 LOCKFILES = {
-    "Cargo.lock", "Gemfile.lock", "Pipfile.lock", "bun.lockb", "composer.lock", "deno.lock", "go.sum", "npm-shrinkwrap.json",
+    "Cargo.lock", "Gemfile.lock", "Pipfile.lock", "bun.lock", "bun.lockb", "composer.lock", "deno.lock", "go.sum", "npm-shrinkwrap.json",
     "package-lock.json", "pdm.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "yarn.lock",
 }
 
@@ -30,7 +28,7 @@ LOCKFILES = {
 class Inventory:
     def __init__(self):
         self.tools, self.actions = {}, {}
-        self.bun, self.unscanned = [], []
+        self.lockfiles = []
         # Names that no source of advisories can answer for, and files that nobody could read.
         self.uncovered, self.failures = set(), []
 
@@ -95,11 +93,8 @@ def read_actions(root, name, found):
 def collect(root):
     found = Inventory()
     for name in files(root):
-        base = PurePosixPath(name).name
-        if base == BUN:
-            found.bun.append(name)
-        elif base in LOCKFILES:
-            found.unscanned.append(name)
+        if PurePosixPath(name).name in LOCKFILES:
+            found.lockfiles.append(name)
         reader = read_tools if CONFIG.fullmatch(name) else read_actions if ACTIONS.fullmatch(name) else None
         if not reader:
             continue

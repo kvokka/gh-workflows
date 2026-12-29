@@ -6,10 +6,12 @@ import os
 import re
 import subprocess
 import tempfile
-from pathlib import Path
+from functools import partial
+from pathlib import Path, PurePosixPath
 
 import processes
-from vulnerabilities.inventory import BUN, collect
+from vulnerabilities.inventory import collect
+from vulnerabilities.managers import MANAGERS
 
 SERVER = "https://github.com"
 # Seconds for one program, with its own retries.
@@ -130,46 +132,51 @@ def within(version, limits):
     return all(tests[sign](order(version), order(limit)) for sign, limit in re.findall(r"([<>]?=?)\s*v?(\d[\w.+-]*)", limits))
 
 
-def packages(root, name, bun, result):
-    """Ask Bun about a copy of its lockfile, so that no setting or script of the project applies."""
+def packages(root, name, manager, pin, result):
+    """Ask a package manager about a copy of its lockfile, so that no setting or script of the project applies."""
+    label = f"{' '.join(manager.command[:2])} of {name}"
     text = (Path(root) / name).read_text()
     with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / BUN).write_text(text)
-        # Bun refuses to start without this file, and reads the packages from the lockfile.
+        (Path(folder) / PurePosixPath(name).name).write_text(text)
+        # The programs refuse to start without this file, and read the packages from the lockfile.
         (Path(folder) / "package.json").write_text("{}")
-        answer = program("mise", "exec", bun, "--", "bun", "audit", "--json", cwd=folder, codes=(0, 1), token=False)
+        answer = program("mise", "exec", pin, "--", *manager.command, cwd=folder, codes=(0, 1), token=False)
     try:
-        report = json.loads(answer.stdout)
+        advisories = list(manager.advisories(json.loads(answer.stdout)))
     except ValueError:
         cause = next((line for line in answer.stderr.splitlines() if "error" in line.lower()), "it gave no report")
-        raise RuntimeError(f"bun audit of {name} failed: {cause}") from None
+        raise RuntimeError(f"{label} failed: {cause}") from None
+    except RuntimeError as error:
+        raise RuntimeError(f"{label} failed: {error}") from None
+    found = {}
+    for package, entry in advisories:
+        for version in sorted(set(manager.versions(text, package)), key=order) or [""]:
+            limits = next((part for part in entry["range"].split("||") if version and within(version, part)), None)
+            if version and limits is None:
+                continue
+            end = re.search(r"<\s*(\d[\w.+-]*)", limits or "")
+            identifier = entry["url"].rpartition("/")[2]
+            # One advisory can have an entry for each line of releases.
+            found[package, version, identifier] = {
+                "kind": "package", "name": package, "version": version, "where": name, "id": identifier, "summary": entry["title"],
+                "severity": SEVERITIES.get(entry["severity"], ""), "update": bool(end), "fixed": end[1] if end else "",
+            }
+    result["findings"] += found.values()
     result["lockfiles"].append(name)
-    for package, entries in report.items():
-        installed = sorted(set(re.findall(rf'"{re.escape(package)}@(\d[^"]*)"', text)), key=order)
-        for entry in entries:
-            for version in installed or [""]:
-                limits = next((part for part in entry["vulnerable_versions"].split("||") if version and within(version, part)), None)
-                if version and limits is None:
-                    continue
-                end = re.search(r"<\s*(\d[\w.+-]*)", limits or "")
-                result["findings"].append({
-                    "kind": "package", "name": package, "version": version, "where": name, "id": entry["url"].rpartition("/")[2],
-                    "summary": entry["title"], "severity": SEVERITIES.get(entry["severity"], ""),
-                    "update": bool(end), "fixed": end[1] if end else "",
-                })
 
 
 def scan(root):
     found = collect(root)
     result = {
         "commit": "", "findings": [], "uncovered": set(found.uncovered), "failures": list(found.failures),
-        "counts": {"tools": 0, "actions": 0}, "lockfiles": [], "unscanned": found.unscanned,
+        "counts": {"tools": 0, "actions": 0}, "lockfiles": [], "unscanned": [],
     }
-    sources = [lambda: tools(found, result)]
-    bun = max((pin for pin in found.tools if pin.startswith("bun@")), key=order, default=None)
-    for name in found.bun:
-        if bun:
-            sources.append(lambda name=name: packages(root, name, bun, result))
+    sources = [partial(tools, found, result)]
+    for name in found.lockfiles:
+        manager = MANAGERS.get(PurePosixPath(name).name)
+        pin = manager and max((pin for pin in found.tools if pin.startswith(f"{manager.tool}@")), key=order, default=None)
+        if pin:
+            sources.append(partial(packages, root, name, manager, pin, result))
         else:
             result["unscanned"].append(name)
     for source in sources:
