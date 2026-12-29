@@ -83,7 +83,17 @@ class Workflows(unittest.TestCase):
         found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), file.read_text())
         pins = [step["with"]["ref"] for step in steps(self.files["workflows/git-hooks.yml"])
                 if step.get("with", {}).get("repository") == "kvokka/dotfiles"]
-        self.assertEqual(pins, [found["currentDigest"]])
+        self.assertEqual(pins, [f"${{{{ inputs.dotfiles || '{found['currentDigest']}' }}}}"])
+
+    def test_preset_finds_the_pins_of_a_project(self):
+        preset = json.loads((GITHUB.parent / "default.json").read_text())
+        line = re.search(r'^"http:gh-workflows" = .*$', (GITHUB.parent / "README.md").read_text(), re.MULTILINE)[0]
+        files = {"mise.toml": line.replace("REVISION", "a" * 40), ".vale.ini": (GITHUB.parent / ".vale.ini").read_text()}
+        for manager, (name, text) in zip(preset["customManagers"], files.items(), strict=True):
+            with self.subTest(file=name):
+                self.assertRegex(name, manager["managerFilePatterns"][0].strip("/"))
+                found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), text)
+                self.assertIn(found["currentDigest"], text)
 
     def test_writing_job_never_checks_out_the_pull_request(self):
         jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]

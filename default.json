@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "The shared Renovate preset. A project extends it with `github>kvokka/gh-workflows`",
+  "mode": "full",
+  "schedule": ["* * 24-31 12 *", "* * * * 0"],
+  "updateNotScheduled": false,
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "matchManagers": ["mise"],
+      "matchDatasources": ["github-tags", "github-releases"],
+      "groupName": "{{{packageName}}}"
+    },
+    {
+      "description": "A short version such as `1.7` stays short, since mise installs its newest patch",
+      "matchManagers": ["mise"],
+      "matchCurrentValue": "/^\\d+(\\.\\d+)?$/",
+      "versioning": "npm"
+    },
+    {
+      "description": "Renovate looks for ffmpeg without the channel of Conda and finds nothing",
+      "matchDatasources": ["conda"],
+      "matchPackageNames": ["ffmpeg"],
+      "overridePackageName": "conda-forge/ffmpeg"
+    },
+    {
+      "description": "The workflows and the commands come from one commit",
+      "matchPackageNames": ["kvokka/gh-workflows", "https://github.com/kvokka/gh-workflows"],
+      "groupName": "gh-workflows"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "The commit of the commands",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
+      "matchStrings": ["\"http:gh-workflows\" = \\{ version = \"(?<currentDigest>[a-f0-9]{40})\""],
+      "depNameTemplate": "kvokka/gh-workflows",
+      "packageNameTemplate": "https://github.com/kvokka/gh-workflows",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "description": "The release of the writing rules for Vale",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)\\.vale\\.ini$/"],
+      "matchStrings": [
+        "https[:]//github\\.com/(?<depName>kvokka/vale-guide)/releases/download/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/Guide\\.zip#sha256:(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver-coerced"
+    }
+  ]
+}
