@@ -57,7 +57,7 @@ jobs:
         uses: ./.shared/gh-workflows/.github/actions/environment
         with:
           standards: .shared/engineering-principles/standards/environment.toml
-  documentation:
+  checks:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -82,6 +82,7 @@ jobs:
           KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
         run: bash .shared/gh-workflows/.github/lib/deploy-key.sh
       - name: Check out the plugin
+        id: plugin
         uses: actions/checkout@v7.0.1
         with:
           repository: kvokka/engineering-principles
@@ -101,6 +102,9 @@ jobs:
           restore-keys: docs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.vale.ini', 'mise.toml', 'mise.lock') }}-
       - name: Check prose and local links
         uses: ./.shared/engineering-principles/.github/actions/documentation
+      - name: Check markers, file length and the changelog
+        if: ${{ !cancelled() && steps.plugin.outcome == 'success' }}
+        run: mise exec -- bash .shared/gh-workflows/.github/lib/principles.sh .shared/engineering-principles
       # The check itself produces the results. Keep them when it fails.
       - name: Save Vale results
         if: ${{ !cancelled() && steps.results.outputs.cache-primary-key != '' && steps.results.outputs.cache-hit != 'true' }}

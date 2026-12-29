@@ -88,8 +88,8 @@ class Workflows(unittest.TestCase):
     def test_writing_job_never_checks_out_the_pull_request(self):
         jobs = self.files["workflows/engineering-principles.yml"]["jobs"]
         self.assertIn("github.event_name == 'pull_request_target'", jobs["reports"]["if"])
-        self.assertIn("github.event_name == 'pull_request'", jobs["documentation"]["if"])
-        self.assertNotIn("write", jobs["documentation"]["permissions"].values())
+        self.assertIn("github.event_name == 'pull_request'", jobs["checks"]["if"])
+        self.assertNotIn("write", jobs["checks"]["permissions"].values())
         for step in jobs["reports"]["steps"]:
             if step.get("uses", "").startswith("actions/checkout@"):
                 self.assertIn(step["with"]["repository"], ("${{ fromJSON(toJSON(job)).workflow_repository }}", "kvokka/engineering-principles"))

@@ -5,7 +5,7 @@ Reusable GitHub workflows and actions. Replace `REVISION` in the examples with t
 | Name | What it does |
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
-| [Engineering principles](#engineering-principles) | Checks the laws, owner decisions and documentation of a project |
+| [Engineering principles](#engineering-principles) | Checks the laws, owner decisions, documentation and file length of a project |
 | [checks](#project-checks) | Runs the project's `check` task within its time budget |
 | [setup-checks](#project-checks) | Installs the project's mise tools and Vale packages |
 | [environment](#environment-changes) | Comments on changed variables in `mise.toml` |
@@ -94,8 +94,9 @@ jobs:
       ENGINEERING_PRINCIPLES_KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
 ```
 
-- **`documentation`** runs on `pull_request`. It checks the prose with Vale and the local links with Lychee. The project
-  needs a `.vale.ini`, and Python 3.15, Vale and Lychee in its `mise.toml`.
+- **`checks`** runs on `pull_request`. It checks the prose with Vale and the local links with Lychee, then the places of
+  the law and owner markers, the length of source files, and the changelog if the project's settings ask for one. The
+  project needs a `.vale.ini`, and Python 3.15, Vale and Lychee in its `mise.toml`.
 - **`reports`** runs on `pull_request_target` and never checks out the pull request. One comment lists the changed
   documents with the diffs of laws and owner decisions. Another compares the
   [environment variables](.github/actions/environment/README.md) with the shared catalog and that of the project.
@@ -114,7 +115,7 @@ rm ./principles-key ./principles-key.pub
 ```
 
 Anyone who can push a branch to a project with this secret can read the private repository. Without the secret the jobs
-fail. That includes `documentation` on a pull request from a fork or from Dependabot.
+fail. That includes `checks` on a pull request from a fork or from Dependabot.
 
 ## Project checks
 
