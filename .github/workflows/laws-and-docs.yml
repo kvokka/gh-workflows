@@ -1,28 +1,19 @@
-# Runs the checks of the private kvokka/engineering-principles on a project that keeps its laws and documentation the
-# same way. Its code stays out of this repository: a read-only deploy key fetches it for the run.
-name: Engineering principles
+# Checks the documentation of the calling project and reports what a pull request changes in its laws, owner decisions and
+# documents. Both look at that project alone.
+name: Laws and documentation
 
 on:
   workflow_call:
-    secrets:
-      ENGINEERING_PRINCIPLES_KEY:
-        description: Private half of a read-only deploy key of kvokka/engineering-principles.
-        # The first step explains a missing key. GitHub would only name it.
-        required: false
 
 permissions: {}
 
 concurrency:
-  group: shared-engineering-principles-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  group: shared-laws-and-docs-${{ github.event_name }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  # The only pin of the plugin. Renovate moves it along the default branch.
-  ENGINEERING_PRINCIPLES_SHA: a4b6af8fbc46f211f69c263129041cc0ed53b345 # main
-
 jobs:
-  # Reports write comments, so they never check out the pull request. They read it through the API.
-  reports:
+  # This job can write comments, so it never checks out the pull request. It reads both commits as data.
+  report:
     if: github.event_name == 'pull_request_target' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -38,25 +29,8 @@ jobs:
           ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           path: .shared/gh-workflows
           persist-credentials: false
-      - name: Check the deploy key
-        env:
-          KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
-        run: bash .shared/gh-workflows/.github/lib/deploy-key.sh
-      - name: Check out the plugin
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: kvokka/engineering-principles
-          ref: ${{ env.ENGINEERING_PRINCIPLES_SHA }}
-          ssh-key: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
-          path: .shared/engineering-principles
-          persist-credentials: false
-      - name: Report owner decisions, laws and documentation
-        uses: ./.shared/engineering-principles/.github/actions/authority
-      - name: Report environment variables
-        if: ${{ !cancelled() }}
-        uses: ./.shared/gh-workflows/.github/actions/environment
-        with:
-          standards: .shared/engineering-principles/standards/environment.toml
+      - name: Report laws, decisions and documentation
+        uses: ./.shared/gh-workflows/.github/actions/laws
   documentation:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -77,18 +51,6 @@ jobs:
           ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           path: .shared/gh-workflows
           persist-credentials: false
-      - name: Check the deploy key
-        env:
-          KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
-        run: bash .shared/gh-workflows/.github/lib/deploy-key.sh
-      - name: Check out the plugin
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: kvokka/engineering-principles
-          ref: ${{ env.ENGINEERING_PRINCIPLES_SHA }}
-          ssh-key: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
-          path: .shared/engineering-principles
-          persist-credentials: false
       - name: Install the tools of the project
         uses: ./.shared/gh-workflows/.github/actions/setup-checks
       # Vale checks each file whose content or settings changed since the restored results.
@@ -100,7 +62,7 @@ jobs:
           key: docs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.vale.ini', 'mise.toml', 'mise.lock') }}-${{ hashFiles('**', '!.git/**', '!.shared/**') }}
           restore-keys: docs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.vale.ini', 'mise.toml', 'mise.lock') }}-
       - name: Check prose and local links
-        uses: ./.shared/engineering-principles/.github/actions/documentation
+        run: mise exec -- .shared/gh-workflows/checks/bin/check-docs --offline
       # The check itself produces the results. Keep them when it fails.
       - name: Save Vale results
         if: ${{ !cancelled() && steps.results.outputs.cache-primary-key != '' && steps.results.outputs.cache-hit != 'true' }}

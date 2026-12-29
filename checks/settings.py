@@ -1,4 +1,4 @@
-"""Read the project's settings for the checks from the Git index."""
+"""Read the project's settings for the checks and the report."""
 
 import re
 import tomllib
@@ -57,8 +57,10 @@ def load(text):
     config = DEFAULTS | {key: value for key, value in data.items() if key in DEFAULTS}
     if not isinstance(config["changelog"], bool):
         raise ValueError(f"{CONFIG}: changelog must be true or false")
-    for key in ("laws", "decisions"):
+    for key in ("laws", "decisions", "presets"):
         validate_paths(key, config[key])
+    if any("#" in path or path.endswith("/") for path in config["presets"]):
+        raise ValueError(f"{CONFIG}: presets must name files")
     config["sourceFiles"] = source_files(data.get("sourceFiles", {}))
     return config
 

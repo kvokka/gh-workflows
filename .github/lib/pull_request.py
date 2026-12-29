@@ -14,6 +14,10 @@ def read(path, sha):
     return api(f"contents/{quote(path)}?ref={sha}", raw=True)
 
 
+def changed_files(number):
+    return api(f"pulls/{number}/files?per_page=100", pages=True)
+
+
 def update(signature, render):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     # A later push starts no new run, so this one starts again on the new commit.
@@ -24,11 +28,10 @@ def update(signature, render):
 def refresh(number, signature, render):
     pr = api(f"pulls/{number}")
     head = pr["head"]["sha"]
-    files = api(f"pulls/{number}/files?per_page=100", pages=True)
     base = api(f"compare/{pr['base']['sha']}...{head}?per_page=1")["merge_base_commit"][
         "sha"
     ]
-    body = render(files, base, head, pr["html_url"])
+    body = render(number, base, head, pr["html_url"])
     if body and len(body) > COMMENT_LIMIT:
         body = (
             body[:COMMENT_LIMIT].rsplit("\n", 1)[0]
