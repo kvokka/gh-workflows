@@ -10,6 +10,7 @@ from pathlib import Path
 import processes
 from vulnerabilities.inventory import collect
 
+SERVER = "https://github.com"
 # Seconds for one program, with its own retries.
 TIMEOUT = 90
 UNRESOLVED = re.compile(r"the version did not resolve: (.+)")
@@ -82,7 +83,7 @@ def answers(asked, version):
 
 def release(action):
     """Return the tag of the highest release of an action, or nothing if GitHub doesn't tell."""
-    address = f"https://github.com/{action.removeprefix('github:')}"
+    address = f"{SERVER}/{action.removeprefix('github:')}"
     try:
         answer = program("git", "ls-remote", "--tags", "--refs", address, cwd=None, codes=(0,))
     except RuntimeError:

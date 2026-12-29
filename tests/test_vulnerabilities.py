@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COMMAND = ROOT / "checks/bin/report-vulnerabilities"
 sys.path.insert(0, str(ROOT / "checks"))
-from vulnerabilities import render
+from vulnerabilities import render, scan
 
 EMPTY = {"vulnerabilities": [], "unchecked": []}
 
@@ -202,8 +202,8 @@ sys.exit(1)
                 ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "docs: a", "--allow-empty"],
                 ["tag", "v9.0.0"], ["tag", "v46.0.1"], ["tag", "v46"], ["tag", "v50.0.0-beta"]))):
             subprocess.run(["git", *command], env=self.env, check=True)
-        (self.base / ".gitconfig").write_text(f'[url "file://{origin}"]\ninsteadOf = https://github.com/o/old\n'
-                                              f'[url "file://{self.base}/missing"]\ninsteadOf = https://github.com/o/gone\n')
+        (self.base / ".gitconfig").write_text(f'[url "file://{origin}"]\ninsteadOf = {scan.SERVER}/o/old\n'
+                                              f'[url "file://{self.base}/missing"]\ninsteadOf = {scan.SERVER}/o/gone\n')
         self.write(".github/workflows/a.yml", "jobs: {a: {steps: [{uses: o/old@v45.0.0}, {uses: o/gone@v1.0.0}]}}")
         found = [advisory("github:o/old", "v45.0.0"), advisory("github:o/gone", "v1.0.0", "CVE-2026-2")]
         self.program("mise", f"""
