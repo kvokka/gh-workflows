@@ -1,6 +1,3 @@
-# The signer of hk in mise.lock names a workflow. It isn't the address of a page.
-^https[:]//github\.com/jdx/hk/\.github/workflows/release\.yml$
-
 # Renovate fills in the name of the dependency.
 ^https[:]//github\.com/%7B%7B%7BdepName%7D%7D%7D$
 

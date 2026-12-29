@@ -146,6 +146,9 @@ Run `check-docs` in the root of the project. It checks every file that Git doesn
 fails if it finds none. `--offline` leaves out links to the web. It runs the versions of Vale and Lychee that `mise.toml`
 pins and reports a missing one. After five minutes it stops both. A timeout or an interruption keeps the findings so far.
 
+Lychee skips a lockfile with a mark of its tool. The mark can stand in the first comment, as in `mise.lock` and
+`Cargo.lock`. For a lockfile without comments, set `linguist-generated` in `.gitattributes`.
+
 ### The report
 
 `report-laws` compares the working tree with the commit where the branch left the default branch:

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import processes
 import settings
+from generated import attributed
 
 GENERATED = re.compile(
     rb"(?im)^\s*(?://+|#+|/\*+|\*|--|;)\s*(?:"
@@ -39,15 +40,7 @@ def candidates(paths, config):
     names = [name for name in paths if name.endswith(extensions)]
     if not names:
         return
-    ignored = ignored_paths(config["ignore"])
-    result = processes.output(
-        ["git", "check-attr", "--cached", "-z", "--stdin", "linguist-generated", "linguist-vendored"],
-        data=b"".join(os.fsencode(name) + b"\0" for name in names),
-    )
-    fields = iter(os.fsdecode(result).split("\0")[:-1])
-    for name, _, value in zip(fields, fields, fields, strict=True):
-        if value in ("set", "true"):
-            ignored.add(name)
+    ignored = ignored_paths(config["ignore"]) | attributed(names, ["linguist-generated", "linguist-vendored"], "--cached")
     for name in names:
         if name not in ignored and not Path(name).is_symlink():
             yield Path(name)
