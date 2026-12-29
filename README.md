@@ -143,9 +143,9 @@ steps {
 
 ### Documentation
 
-Run `check-docs` in the root of the project. It checks every file that Git doesn't ignore, or the files you name.
-`--offline` leaves out links to the web. It runs the versions of Vale and Lychee that `mise.toml` pins and reports a
-missing one. After five minutes it stops both. A timeout or an interruption keeps the findings so far.
+Run `check-docs` in the root of the project. It checks every file that Git doesn't ignore, or the files you name, and
+fails if it finds none. `--offline` leaves out links to the web. It runs the versions of Vale and Lychee that `mise.toml`
+pins and reports a missing one. After five minutes it stops both. A timeout or an interruption keeps the findings so far.
 
 ### The report
 

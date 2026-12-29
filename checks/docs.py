@@ -1,7 +1,8 @@
 #!/usr/bin/env -S python3 -B
 """Check the prose of the project with Vale and its links with Lychee, from the root of the project.
 
-Exit status: 0 no findings, 1 a finding, a missing program or a timeout, 128 plus the signal after an interruption.
+Exit status: 0 no findings, 1 a finding, no file to check, a missing program or a timeout, 128 plus the signal after an
+interruption.
 """
 
 import argparse
@@ -19,6 +20,8 @@ import processes
 
 # Seconds for the whole check.
 LIMIT = 300
+# The line of mise.toml that installs these commands has a template after this address, and Lychee ends the address there.
+TEMPLATE = r"^https[:]//github\.com/kvokka/gh-workflows/archive/$"
 
 
 def is_binary(path):
@@ -95,7 +98,8 @@ def run(*command, deadline, findings=False):
 
 def check(files, *, offline=False):
     if not files:
-        return True
+        print("No file to check. Run the check in the root of a project that has text files.", file=sys.stderr)
+        return False
     deadline = time.monotonic() + LIMIT
     project = Path.cwd() / "mise.toml"
     pins = tomllib.loads(project.read_text()).get("tools", {}) if project.is_file() else {}
@@ -105,7 +109,7 @@ def check(files, *, offline=False):
     if prose:
         prose = run(prose_tool, *vale, "--cache", "--output=line", "--", *files, deadline=deadline, findings=True)
     options = ["--offline"] if offline else []
-    links = link_tool and run(link_tool, "--cache", *options, "--include-fragments",
+    links = link_tool and run(link_tool, "--cache", *options, "--include-fragments", "--exclude", TEMPLATE,
                 "--root-dir", ".", "--no-progress", "--mode", "plain", "--", *files, deadline=deadline)
     return bool(prose and links)
 
