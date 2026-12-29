@@ -7,7 +7,7 @@ Replace `VERSION` in the examples with the tag of the
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
 | [Laws and documentation](#laws-and-documentation) | Checks the documentation and reports changes to laws, owner decisions and documents, and known vulnerabilities |
-| [Commands](#commands) | The same checks for a commit or a terminal, and three more: markers, file length and changelog |
+| [Commands](#commands) | The same checks for a commit or a terminal, and two more: markers and file length |
 | [Renovate preset](#renovate-preset) | Updates the pins of this repository, the mise tools and the actions of a project |
 | [Project checks](#project-checks) | Runs the project's `check` task within its time budget |
 | [Tool setup](#project-checks) | Installs the project's mise tools and Vale packages |
@@ -130,7 +130,6 @@ One line in `mise.toml` installs the commands from a release of this repository:
 | --- | --- | --- |
 | `check-markers` | Finds markers of laws and owner decisions outside their permitted places | |
 | `check-file-lines` | Finds source files that exceed the line limit | |
-| `check-changelog` | Checks the layout of the changelog and its archives | |
 | `check-docs` | Checks prose with Vale and links with Lychee | Vale, Lychee |
 | `report-laws` | Prints what a branch changes in laws, owner decisions and documents | The program `yq` |
 | `report-vulnerabilities` | Prints the known vulnerabilities of tools, actions and packages | `yq` |
@@ -140,7 +139,7 @@ three.
 
 ### Hook steps
 
-Call the first three by name in `hk.pkl`. Each commit runs them on the staged files. In CI, the
+Call the first two by name in `hk.pkl`. Each commit runs them on the staged files. In CI, the
 [Git hooks](#git-hooks) workflow runs them on every file:
 
 ```pkl
@@ -149,7 +148,6 @@ amends "hk:/Config.pkl"
 steps {
   ["markers"] { check = "check-markers" }
   ["file_lines"] { check = "check-file-lines {{files}}" }
-  ["changelog"] { check = "check-changelog" }
 }
 ```
 
@@ -157,8 +155,6 @@ steps {
   decision and the scales a law.
 - **`check-file-lines`** counts the lines of the source files you pass, or of every tracked one. It leaves out generated
   and vendored files. If a formatter in the same `hk.pkl` changes a file, hk runs this check after it.
-- **`check-changelog`** checks that `CHANGELOG.md` holds the current major release and that `engineering/changelog_history`
-  holds an archive for each earlier one. It passes in a project whose settings don't ask for a changelog.
 
 ### Documentation
 
@@ -214,7 +210,6 @@ Put the settings in `.engineering-principles.toml` in the root of the project. T
 report both revisions. Without the file the commands use [the defaults](checks/defaults.toml). Write what differs:
 
 ```toml
-changelog = true
 decisions = ["docs/", "AGENTS.md#Owner decisions"]
 laws = ["engineering/laws/", "handbook/laws/"]
 presets = ["config/presets.toml", "engineering/presets.toml"]

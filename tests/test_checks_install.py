@@ -104,7 +104,7 @@ class Install(Project):
                                 env={**self.env, "BASE": base, "HEAD_SHA": head}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return result.returncode, result.stdout
 
-    def test_commit_and_workflow_run_the_three_checks(self):
+    def test_commit_and_workflow_run_the_checks(self):
         base = self.start()
         file = self.stage("long.py", "pass\n" * 500)
         # The commit counts the staged lines.
@@ -116,10 +116,8 @@ class Install(Project):
         self.assertEqual(status, 0, output)
         self.stage("long.py", "pass\n" * 501)
         self.stage("guide.md", f"{CROWN} Keep this.\n")
-        self.stage(".engineering-principles.toml", "changelog = true\n")
         for name, (status, output) in (("commit", self.commit()), ("workflow", (self.commit("--no-verify"), self.workflow(base))[1])):
             with self.subTest(run=name):
                 self.assertNotEqual(status, 0)
                 self.assertIn("long.py: 501 lines exceed the limit of 500", output)
                 self.assertIn(f"guide.md:1: {CROWN} is reserved for decisions", output)
-                self.assertIn("check-changelog: CHANGELOG.md: stage the file with the changelog", output)
