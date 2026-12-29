@@ -88,15 +88,11 @@ class Workflows(unittest.TestCase):
                 if step.get("with", {}).get("repository") == "kvokka/dotfiles"]
         self.assertEqual(pins, [f"${{{{ inputs.dotfiles || '{found['currentDigest']}' }}}}"])
 
-    def test_preset_finds_the_pins_of_a_project(self):
-        preset = json.loads((GITHUB.parent / "default.json").read_text())
-        line = re.search(r'^"http:gh-workflows" = .*$', (GITHUB.parent / "README.md").read_text(), re.MULTILINE)[0]
-        files = {"mise.toml": line.replace("REVISION", "a" * 40), ".vale.ini": (GITHUB.parent / ".vale.ini").read_text()}
-        for manager, (name, text) in zip(preset["customManagers"], files.items(), strict=True):
-            with self.subTest(file=name):
-                self.assertRegex(name, manager["managerFilePatterns"][0].strip("/"))
-                found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), text)
-                self.assertIn(found["currentDigest"], text)
+    def test_preset_finds_the_pin_of_the_writing_rules(self):
+        manager, = json.loads((GITHUB.parent / "default.json").read_text())["customManagers"]
+        self.assertRegex(".vale.ini", manager["managerFilePatterns"][0].strip("/"))
+        found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), (GITHUB.parent / ".vale.ini").read_text())
+        self.assertTrue(found["currentDigest"])
 
     def test_commands_are_on_the_path_of_this_repository(self):
         """The hook at the end of a session looks them up by name. Anywhere else they come from the action, never from a project."""
@@ -158,10 +154,10 @@ class Workflows(unittest.TestCase):
             for uses in filter(lambda uses: uses and uses.startswith("kvokka/"), calls):
                 with self.subTest(uses=uses):
                     path, _, revision = uses.removeprefix("kvokka/gh-workflows/.github/").partition("@")
-                    self.assertEqual(revision, "REVISION")
+                    self.assertEqual(revision, "VERSION")
                     self.assertIn(path if path.endswith(".yml") else f"{path}/action.yml", self.files)
         here = (GITHUB / "workflows/laws-and-docs-here.yml").read_text().partition("\non:")[2]
-        self.assertIn(here.replace("./.github/", "kvokka/gh-workflows/.github/").replace("docs.yml", "docs.yml@REVISION"),
+        self.assertIn(here.replace("./.github/", "kvokka/gh-workflows/.github/").replace("docs.yml", "docs.yml@VERSION"),
                       "\n".join(examples))
 
     def test_nothing_uses_the_event_that_public_repositories_block(self):

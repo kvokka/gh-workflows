@@ -1,5 +1,6 @@
 """Install the checks for hk with the lines of the README, then run them on a commit and in the Git hooks workflow."""
 
+import json
 import os
 import re
 import shutil
@@ -10,19 +11,27 @@ from threading import Thread
 
 from checks_project import CROWN, ROOT, Project
 
-REVISION = "1" * 40
+VERSION = "1.2.3"
+ASSET = f"gh-workflows-{VERSION}.tar.gz"
 README = (ROOT / "README.md").read_text().split("## Commands", 1)[1]
 TOOLS, STEPS = (re.search(rf"```{language}\n(.*?)```", README, re.DOTALL)[1] for language in ("toml", "pkl"))
 
 
-class Archive(BaseHTTPRequestHandler):
+class Release(BaseHTTPRequestHandler):
+    """The part of GitHub's interface that serves one release with one archive."""
+
     def do_GET(self):
-        found = self.path == f"/kvokka/gh-workflows/archive/{REVISION}.tar.gz" and "Authorization" not in self.headers
-        self.send_response(200 if found else 404)
-        data = self.server.archive if found else b""
-        self.send_header("Content-Length", str(len(data)))
+        host = f"http://127.0.0.1:{self.server.server_address[1]}"
+        asset = {"id": 1, "name": ASSET, "size": len(self.server.archive), "url": f"{host}/asset", "browser_download_url": f"{host}/{ASSET}"}
+        release = {"id": 1, "tag_name": f"v{VERSION}", "name": f"v{VERSION}", "draft": False, "prerelease": False, "assets": [asset],
+                   "created_at": "2026-01-01T00:00:00Z", "published_at": "2026-01-01T00:00:00Z"}
+        data = {f"/repos/kvokka/gh-workflows/releases/tags/v{VERSION}": json.dumps(release).encode(),
+                "/asset": self.server.archive, f"/{ASSET}": self.server.archive}.get(self.path)
+        self.send_response(404 if data is None else 200)
+        self.send_header("Content-Length", str(len(data or b"")))
         self.end_headers()
-        self.wfile.write(data)
+        if self.command == "GET":
+            self.wfile.write(data or b"")
 
     do_HEAD = do_GET
 
@@ -33,11 +42,11 @@ class Archive(BaseHTTPRequestHandler):
 class Install(Project):
     def setUp(self):
         super().setUp()
-        server = HTTPServer(("127.0.0.1", 0), Archive)
-        # GitHub serves the files of the commit below one directory.
+        server = HTTPServer(("127.0.0.1", 0), Release)
+        # The archive of a release holds the folder checks below one directory.
         files = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "checks"], cwd=ROOT)
         server.archive = subprocess.run(
-            ["tar", "-cz", "--null", "-T", "-", f"--transform=flags=r;s,^,gh-workflows-{REVISION}/,"],
+            ["tar", "-cz", "--null", "-T", "-", f"--transform=flags=r;s,^checks,gh-workflows-{VERSION},"],
             cwd=ROOT, input=files, capture_output=True, check=True).stdout
         thread = Thread(target=server.serve_forever)
         thread.start()
@@ -72,7 +81,7 @@ class Install(Project):
 
     def start(self):
         """Commit the example of the README and install what it declares."""
-        self.stage("mise.toml", TOOLS.replace("REVISION", REVISION).replace("https://github.com", self.host))
+        self.stage("mise.toml", TOOLS.replace('"VERSION"', f'{{ version = "v{VERSION}", api_url = "{self.host}" }}'))
         self.stage("hk.pkl", STEPS)
         self.git("commit", "-qm", "docs: Start")
         result = subprocess.run(["mise", "install"], cwd=self.root, env=self.env, text=True, capture_output=True, timeout=15)

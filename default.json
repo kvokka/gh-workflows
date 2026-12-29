@@ -24,22 +24,12 @@
       "overridePackageName": "conda-forge/ffmpeg"
     },
     {
-      "description": "The workflows and the commands come from one commit",
-      "matchPackageNames": ["kvokka/gh-workflows", "https://github.com/kvokka/gh-workflows"],
+      "description": "The workflows and the commands come from one release",
+      "matchPackageNames": ["kvokka/gh-workflows"],
       "groupName": "gh-workflows"
     }
   ],
   "customManagers": [
-    {
-      "description": "The commit of the commands",
-      "customType": "regex",
-      "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
-      "matchStrings": ["\"http:gh-workflows\" = \\{ version = \"(?<currentDigest>[a-f0-9]{40})\""],
-      "depNameTemplate": "kvokka/gh-workflows",
-      "packageNameTemplate": "https://github.com/kvokka/gh-workflows",
-      "currentValueTemplate": "main",
-      "datasourceTemplate": "git-refs"
-    },
     {
       "description": "The release of the writing rules for Vale",
       "customType": "regex",

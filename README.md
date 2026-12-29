@@ -1,6 +1,7 @@
 # Reusable workflows and actions
 
-Replace `REVISION` in the examples with the full hash of a commit on `main`.
+Replace `VERSION` in the examples with the tag of the
+[latest release](https://github.com/kvokka/gh-workflows/releases/latest), such as `v0.0.1`.
 
 | Name | What it does |
 | --- | --- |
@@ -25,7 +26,7 @@ on:
     types: [opened, ready_for_review]
 jobs:
   hooks:
-    uses: kvokka/gh-workflows/.github/workflows/git-hooks.yml@REVISION
+    uses: kvokka/gh-workflows/.github/workflows/git-hooks.yml@VERSION
 ```
 
 To check pushes to the default branch as well, add `push` with that branch to `on`. Other events fail.
@@ -51,7 +52,7 @@ If the steps need more than mise tools, pass the command that installs it. It ru
 before the hooks and must leave the tracked files unchanged:
 
 ```yaml
-    uses: kvokka/gh-workflows/.github/workflows/git-hooks.yml@REVISION
+    uses: kvokka/gh-workflows/.github/workflows/git-hooks.yml@VERSION
     with:
       prepare: npm ci
 ```
@@ -89,7 +90,7 @@ permissions:
   pull-requests: write
 jobs:
   laws-and-docs:
-    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@REVISION
+    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@VERSION
 ```
 
 - **`documentation`** runs [`check-docs --offline`](#commands) on the files of the pull request. The project needs a
@@ -107,7 +108,7 @@ summary of the run.
 A project without a `.vale.ini` leaves the documentation out and keeps the rest:
 
 ```yaml
-    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@REVISION
+    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@VERSION
     with:
       documentation: false
 ```
@@ -117,11 +118,11 @@ this input a missing one fails the job `documentation`.
 
 ## Commands
 
-One line in `mise.toml` installs the commands from a commit of this repository:
+One line in `mise.toml` installs the commands from a release of this repository:
 
 ```toml
 [tools]
-"http:gh-workflows" = { version = "REVISION", url = "https://github.com/kvokka/gh-workflows/archive/{{ version }}.tar.gz", strip_components = 1, bin_path = "checks/bin" }
+"github:kvokka/gh-workflows" = "VERSION"
 ```
 
 | Command | What it does | Needs |
@@ -242,10 +243,8 @@ below it:
 ```
 
 - **Schedule:** pull requests arrive on Sundays and in the last week of December.
-- **This repository:** one pull request updates the commit in the workflows and in `mise.toml`. Write `# main` behind the
-  commit in a workflow, or Renovate skips it. Renovate can't update the checksum of the commands in `mise.lock`. Run
-  `mise lock http:gh-workflows` on its branch and leave the hash in the lockfile to that command. After an edit by hand
-  it keeps the old checksum.
+- **This repository:** one pull request moves the workflows, `mise.toml` and `mise.lock` to a new release. Pin the workflows
+  and the commands to its tag.
 - **Tools:** a short version such as `1.7` stays short.
 - **Vulnerabilities:** the preset turns on the lookup in the [Open Source Vulnerabilities database](https://osv.dev). It
   covers packages from registries such as npm and PyPI. The lookup skips `latest`, short versions and every tool that
@@ -276,9 +275,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: kvokka/gh-workflows/.github/actions/setup-checks@REVISION
+      - uses: kvokka/gh-workflows/.github/actions/setup-checks@VERSION
       - name: Run project checks
-        uses: kvokka/gh-workflows/.github/actions/checks@REVISION
+        uses: kvokka/gh-workflows/.github/actions/checks@VERSION
 ```
 
 ## Environment changes
@@ -300,7 +299,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: kvokka/gh-workflows/.github/actions/environment@REVISION
+      - uses: kvokka/gh-workflows/.github/actions/environment@VERSION
 ```
 
 A project can keep a catalog in its own `standards/environment.toml` for the comparison. To start from a
@@ -328,7 +327,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: kvokka/gh-workflows/.github/actions/performance@REVISION
+      - uses: kvokka/gh-workflows/.github/actions/performance@VERSION
         with:
           targets: |
             {"checks.yml": {"events": ["pull_request"], "steps": ["Run project checks"]}}
