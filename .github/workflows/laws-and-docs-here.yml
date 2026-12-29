@@ -9,3 +9,5 @@ permissions:
 jobs:
   laws-and-docs:
     uses: ./.github/workflows/laws-and-docs.yml
+    with:
+      documentation: false

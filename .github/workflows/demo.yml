@@ -1,0 +1,9 @@
+name: Demo of an old action that never runs
+on: workflow_dispatch
+permissions: {}
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: tj-actions/changed-files@v45.0.0
