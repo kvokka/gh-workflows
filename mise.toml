@@ -12,5 +12,9 @@ ruff = "0.17.8"
 vale = "3.33.2"
 lychee = "0.24.2"
 
+[env]
+# Whoever works here finds the commands by name, as in a project that installs them.
+_.path = ["checks/bin"]
+
 [task_config]
 includes = ["tasks.toml"]
