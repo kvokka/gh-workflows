@@ -11,7 +11,7 @@ from threading import Thread
 
 from checks_project import CROWN, ROOT, Project
 
-VERSION = "1.2.3"
+VERSION = json.loads((ROOT / ".release-please-manifest.json").read_text())["."]
 ASSET = f"gh-workflows-{VERSION}.tar.gz"
 README = (ROOT / "README.md").read_text().split("## Commands", 1)[1]
 TOOLS, STEPS = (re.search(rf"```{language}\n(.*?)```", README, re.DOTALL)[1] for language in ("toml", "pkl"))
@@ -43,11 +43,7 @@ class Install(Project):
     def setUp(self):
         super().setUp()
         server = HTTPServer(("127.0.0.1", 0), Release)
-        # The archive of a release holds the folder checks below one directory.
-        files = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "checks"], cwd=ROOT)
-        server.archive = subprocess.run(
-            ["tar", "-cz", "--null", "-T", "-", f"--transform=flags=r;s,^checks,gh-workflows-{VERSION},"],
-            cwd=ROOT, input=files, capture_output=True, check=True).stdout
+        server.archive = self.archive()
         thread = Thread(target=server.serve_forever)
         thread.start()
         self.addCleanup(thread.join)
@@ -75,6 +71,19 @@ class Install(Project):
             "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.org",
         }
         self.host = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def archive(self):
+        """Build the archive of a release from the working tree, which can differ from the last commit."""
+        copy = self.root.parent / "copy"
+        copy.mkdir()
+        env = {**os.environ, "GIT_INDEX_FILE": str(copy / "index")}
+        for name in (".release-please-manifest.json", "LICENSE"):
+            shutil.copy(ROOT / name, copy)
+        subprocess.run(["git", "add", "checks"], cwd=ROOT, env=env, check=True)
+        tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, env=env, text=True).strip()
+        git = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
+        subprocess.run(["bash", ROOT / ".github/lib/archive.sh", tree], cwd=copy, env={**os.environ, "GIT_DIR": git}, check=True)
+        return (copy / "dist" / ASSET).read_bytes()
 
     def which(self, name):
         return os.path.realpath(subprocess.check_output(["mise", "-C", ROOT, "which", name], text=True).strip())

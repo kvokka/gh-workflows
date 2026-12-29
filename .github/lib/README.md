@@ -1,6 +1,7 @@
 # Shared libraries
 
 The directory [git-hooks](git-hooks) holds the scripts of the [Git hooks workflow](../workflows/git-hooks.yml).
+[archive.sh](archive.sh) builds the archive for a [release](../../README.md#releases) of this repository.
 
 The Python modules serve the pull request reports:
 

@@ -7,6 +7,7 @@ Replace `VERSION` in the examples with the tag of the
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
 | [Laws and documentation](#laws-and-documentation) | Checks the documentation and reports changes to laws, owner decisions and documents, and known vulnerabilities |
+| [Releases](#releases) | Keeps a pull request with the next version and its content, and publishes the release after its merge |
 | [Commands](#commands) | The same checks for a commit or a terminal, and two more: markers and file length |
 | [Renovate preset](#renovate-preset) | Updates the pins of this repository, the mise tools and the actions of a project |
 | [Project checks](#project-checks) | Runs the project's `check` task within its time budget |
@@ -30,7 +31,9 @@ jobs:
     uses: kvokka/gh-workflows/.github/workflows/git-hooks.yml@VERSION
 ```
 
-To check pushes to the default branch as well, add `push` with that branch to `on`. Other events fail.
+Don't add `push` for the default branch: it would repeat the checks of the pull request after the merge. The
+[release](#releases) checks the merged code. The workflow still accepts `push` from projects that use it. Other events
+fail.
 
 ### Project files
 
@@ -116,6 +119,82 @@ A project without a `.vale.ini` leaves the documentation out and keeps the rest:
 
 The run then has a job `no-documentation` with a notice. That job fails once the project has a `.vale.ini`, and without
 this input a missing one fails the job `documentation`.
+
+## Releases
+
+[Release Please](https://github.com/googleapis/release-please) keeps one open pull request with the next version. It lists
+every pull request merged since the last release. To release, merge it. The workflow then checks that commit and publishes
+its files, with the same list as notes. It doesn't need a secret:
+
+```yaml
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+jobs:
+  release:
+    uses: kvokka/gh-workflows/.github/workflows/release.yml@VERSION
+    with:
+      files: release-files
+```
+
+An ordinary merge to `main` costs one short job that updates the release pull request. The checks of that pull request wait
+for an approval. Leave them waiting: the release runs the [project checks](#project-checks) itself.
+
+### Set up a project
+
+1. In **Settings > Actions > General**, turn on `Allow GitHub Actions to create and approve pull requests`. That takes an
+   admin of the repository.
+2. Add `release-please-config.json`:
+
+   ```json
+   {
+     "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+     "release-type": "simple",
+     "include-component-in-tag": false,
+     "bump-minor-pre-major": true,
+     "changelog-type": "github",
+     "skip-changelog": true,
+     "draft": true,
+     "packages": { ".": {} }
+   }
+   ```
+
+   The workflow requires `draft`, so that a release gets its files before anyone sees it. The `github` type lists each pull
+   request once, `docs` and `chore` included. Remove `skip-changelog` to keep a `CHANGELOG.md` too.
+   [More settings](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md) update the version in
+   other files.
+3. Add `.release-please-manifest.json` with the version of the last release, such as `{ ".": "0.0.1" }`. The tag of
+   that release starts with `v`.
+4. If the release has files, write a mise task that puts them into `dist` and name it in `files`. The task finds the
+   version in `.release-please-manifest.json`. Without files, leave out `with`.
+
+Commit messages decide on the version: `fix` and other types raise the patch version, `feat` the minor one, and a breaking
+change the major one, or the minor one before 1.0.
+
+### Release
+
+Merge the release pull request. The run on `main` creates the tag and publishes the release as its last step. A pull request
+merged seconds earlier still joins the notes, but the version stays as announced.
+
+To choose the version yourself, merge a pull request with an empty commit first:
+
+```sh
+git commit --allow-empty -m "chore: Release 1.0.0" -m "Release-As: 1.0.0"
+```
+
+### After a failure
+
+GitHub notifies the person who merged. Until the last step, nobody sees a release and it doesn't have a tag.
+
+- If something outside the code failed, rerun the failed jobs. They finish the same release. The next merge to `main` tries
+  again too.
+- If the code needs a fix, first remove the label `autorelease: pending` from the merged release pull request. Then merge
+  the fix together with a revert of that pull request. Release Please opens a new one with the same version.
 
 ## Commands
 

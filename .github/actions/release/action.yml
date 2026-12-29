@@ -1,0 +1,36 @@
+name: Find or publish a release
+description: The two steps of the release workflow that Release Please leaves to the project.
+inputs:
+  script:
+    description: find looks for a merged release that isn't public yet. publish uploads the files in dist and publishes it.
+    required: true
+  commit:
+    description: Commit of the release to publish.
+    default: ''
+outputs:
+  commit:
+    description: Commit of the unfinished release that find found. Empty if there is none.
+    value: ${{ steps.release.outputs.commit }}
+runs:
+  using: composite
+  steps:
+    # The program comes from the mise.toml and lockfile of this repository. The calling project can't change it.
+    - uses: jdx/mise-action@v5.8.0
+      with:
+        working_directory: ${{ github.action_path }}/../../..
+        # The next step installs just the tool it runs, and only for itself.
+        install: false
+        cache: false
+        env: false
+        add_shims_to_path: false
+    - id: release
+      name: Find or publish a release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+        MISE_LOCKED: '1'
+        SCRIPT: ${{ inputs.script }}
+        COMMIT: ${{ inputs.commit }}
+      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec gh -- bash "$GITHUB_ACTION_PATH/$SCRIPT.sh"
