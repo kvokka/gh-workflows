@@ -64,14 +64,14 @@ class Workflows(unittest.TestCase):
 
     def test_reports_run_their_own_pinned_tools(self):
         pinned = tomllib.loads((GITHUB.parent / "mise.toml").read_text())["tools"]
-        for name in ("environment", "laws", "performance"):
+        for name in ("environment", "laws", "performance", "vulnerabilities"):
             with self.subTest(action=name):
                 setup, report = steps(self.files[f"actions/{name}/action.yml"])
                 self.assertTrue(setup["uses"].startswith("jdx/mise-action@"))
                 # Without this directory, the action would read mise.toml from the workspace of the caller.
                 self.assertEqual(setup["with"]["working_directory"], "${{ github.action_path }}/../../..")
-                tools = re.fullmatch(r'mise -C "\$GITHUB_ACTION_PATH/\.\./\.\./\.\." exec (.+) -- python3 .+', report["run"])
-                self.assertLessEqual({"python", "gh"}, set(tools[1].split()))
+                tools = re.fullmatch(r'mise -C "\$GITHUB_ACTION_PATH/\.\./\.\./\.\." exec (.+) -- (?:python3|bash) .+', report["run"])
+                self.assertLessEqual({"python", "yq", "osv-scanner"} if name == "vulnerabilities" else {"python", "gh"}, set(tools[1].split()))
                 self.assertLessEqual(set(tools[1].split()), pinned.keys())
                 self.assertEqual(report["env"]["MISE_LOCKED"], "1")
 
@@ -95,14 +95,31 @@ class Workflows(unittest.TestCase):
                 found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), text)
                 self.assertIn(found["currentDigest"], text)
 
-    def test_writing_job_never_checks_out_the_pull_request(self):
+    def test_writing_job_gets_the_pull_request_as_data_alone(self):
         jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]
-        self.assertNotIn("write", jobs["documentation"]["permissions"].values())
+        writing = [name for name, job in jobs.items() if "write" in job["permissions"].values()]
+        self.assertEqual(writing, ["report"])
         checkout, action = jobs["report"]["steps"]
         self.assertEqual(checkout["with"]["repository"], "${{ fromJSON(toJSON(job)).workflow_repository }}")
         self.assertIs(checkout["with"]["persist-credentials"], False)
         self.assertEqual(action["uses"], "./.shared/gh-workflows/.github/actions/laws")
+        self.assertEqual(action["with"], {"vulnerabilities": "${{ needs.vulnerabilities.outputs.result }}"})
         self.assertFalse([step for step in steps(self.files["actions/laws/action.yml"]) if "checkout" in step.get("uses", "")])
+        # GitHub would paste an expression in a script into its code.
+        self.assertNotIn("${{", steps(self.files["actions/laws/action.yml"])[-1]["run"])
+
+    def test_scan_only_informs(self):
+        jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]
+        self.assertEqual(jobs["vulnerabilities"]["permissions"], {"contents": "read"})
+        for step in jobs["vulnerabilities"]["steps"]:
+            self.assertIs(step["continue-on-error"], True)
+        self.assertIn("!cancelled()", jobs["report"]["if"])
+
+    def test_documentation_is_checked_unless_a_project_says_otherwise(self):
+        data = self.files["workflows/laws-and-docs.yml"]
+        self.assertIs(data["on"]["workflow_call"]["inputs"]["documentation"]["default"], True)
+        self.assertTrue(data["jobs"]["documentation"]["if"].startswith("${{ inputs.documentation &&"))
+        self.assertTrue(data["jobs"]["no-documentation"]["if"].startswith("${{ !inputs.documentation &&"))
 
     def test_examples_of_the_readme_call_what_exists(self):
         examples = re.findall(r"```yaml\n(name: .*?)```", (GITHUB.parent / "README.md").read_text(), re.DOTALL)

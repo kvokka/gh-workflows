@@ -1,4 +1,4 @@
-"""Publish the report of report-laws as a comment. The files of the pull request stay data in a bare repository."""
+"""Publish the reports as one comment. The files of the pull request stay data in a bare repository."""
 
 import base64
 import os
@@ -13,6 +13,7 @@ from laws.report import report
 from laws.repository import Repository
 from markdown_code import code_span
 from pull_request import update
+from vulnerabilities import render as findings
 
 SIGNATURE = "<!-- gh-workflows:laws -->"
 # Seconds for one attempt to fetch two commits without their history.
@@ -45,6 +46,15 @@ def fetch(directory, url, token, *commits):
     return Repository(directory)
 
 
+def vulnerabilities():
+    """Read the result of the other job. That job had the files of the pull request, so nothing vouches for its text."""
+    try:
+        return findings.load(os.environ["VULNERABILITIES"])
+    except ValueError:
+        return {"commit": "", "findings": [], "uncovered": [], "counts": dict.fromkeys(findings.KINDS, 0),
+                "failures": ["The job vulnerabilities gave no result. Its log has the cause"]}
+
+
 def render(_number, base, head, _url):
     url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
     # The programs that read the files of the pull request get no token.
@@ -55,7 +65,11 @@ def render(_number, base, head, _url):
             body = report(repository, base, head, Links(url), code_span(head[:7]))
     finally:
         os.environ["GH_TOKEN"] = token
-    return f"{SIGNATURE}\n{body}" if body else None
+    result = vulnerabilities()
+    # A clean scan alone is no reason for a comment.
+    if not body and findings.quiet(result):
+        return None
+    return "\n".join([SIGNATURE, *filter(None, [body and body + "\n", findings.render(result, head)])])
 
 
 if __name__ == "__main__":

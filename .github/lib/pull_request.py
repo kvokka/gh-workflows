@@ -7,7 +7,8 @@ from urllib.parse import quote
 
 from github_api import api, retry
 
-COMMENT_LIMIT = 60000
+# GitHub rejects a comment above 65,536 characters.
+COMMENT_LIMIT = 65500
 
 
 def read(path, sha):

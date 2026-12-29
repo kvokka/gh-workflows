@@ -1,0 +1,30 @@
+name: Scan for known vulnerabilities
+description: Look up the tools, actions and packages of a checkout. Its files stay data, and the result is data too.
+inputs:
+  folder:
+    description: Folder of the checkout in the workspace.
+    required: true
+outputs:
+  result:
+    description: Result as JSON for the comment of the pull request. Empty if the scan stopped.
+    value: ${{ steps.scan.outputs.result }}
+runs:
+  using: composite
+  steps:
+    # Every tool comes from the mise.toml and lockfile of this repository. The calling project can't change them.
+    - uses: jdx/mise-action@v5.8.0
+      with:
+        working_directory: ${{ github.action_path }}/../../..
+        # The next step installs just the tools it runs, and only for itself.
+        install: false
+        cache: false
+        env: false
+        add_shims_to_path: false
+    - name: Scan for known vulnerabilities
+      id: scan
+      shell: bash
+      env:
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+        MISE_LOCKED: '1'
+        FOLDER: ${{ github.workspace }}/${{ inputs.folder }}
+      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python yq osv-scanner -- bash "$GITHUB_ACTION_PATH/scan.sh"
