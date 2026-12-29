@@ -1,5 +1,4 @@
 # A project overrides these keys in its .engineering-principles.toml.
-changelog = false
 decisions = ["engineering/laws/", "engineering/docs/", "docs/"]
 laws = ["engineering/laws/"]
 # A later file extends the presets of an earlier one.

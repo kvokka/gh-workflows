@@ -156,9 +156,10 @@ class Workflows(unittest.TestCase):
                     path, _, revision = uses.removeprefix("kvokka/gh-workflows/.github/").partition("@")
                     self.assertEqual(revision, "VERSION")
                     self.assertIn(path if path.endswith(".yml") else f"{path}/action.yml", self.files)
-        here = (GITHUB / "workflows/laws-and-docs-here.yml").read_text().partition("\non:")[2]
-        self.assertIn(here.replace("./.github/", "kvokka/gh-workflows/.github/").replace("docs.yml", "docs.yml@VERSION"),
-                      "\n".join(examples))
+        for name in ("laws-and-docs", "release"):
+            here = (GITHUB / f"workflows/{name}-here.yml").read_text().partition("\non:")[2]
+            self.assertIn(here.replace(f"./.github/workflows/{name}.yml", f"kvokka/gh-workflows/.github/workflows/{name}.yml@VERSION"),
+                          "\n".join(examples))
 
     def test_nothing_uses_the_event_that_public_repositories_block(self):
         for path in (*FILES, GITHUB.parent / "README.md"):

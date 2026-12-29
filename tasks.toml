@@ -5,3 +5,7 @@ depends = ["test"]
 [test]
 description = "Run the tests in a random order. Add --seed NUMBER to repeat one"
 run = "python3 -B tests/run.py"
+
+[release-files]
+description = "Build the archive of the commands in dist for a release"
+run = "bash .github/lib/archive.sh"

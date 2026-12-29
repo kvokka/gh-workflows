@@ -55,8 +55,6 @@ def load(text):
         raise ValueError(f"Invalid {CONFIG}: {error}") from error
     # Other tools keep their settings in the same file, so an unknown key at the top is no mistake here.
     config = DEFAULTS | {key: value for key, value in data.items() if key in DEFAULTS}
-    if not isinstance(config["changelog"], bool):
-        raise ValueError(f"{CONFIG}: changelog must be true or false")
     for key in ("laws", "decisions", "presets"):
         validate_paths(key, config[key])
     if any("#" in path or path.endswith("/") for path in config["presets"]):
