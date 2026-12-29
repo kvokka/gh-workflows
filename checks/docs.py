@@ -17,6 +17,7 @@ import tomllib
 from pathlib import Path
 
 import processes
+from generated import lockfiles
 
 # Seconds for the whole check.
 LIMIT = 300
@@ -109,8 +110,11 @@ def check(files, *, offline=False):
     if prose:
         prose = run(prose_tool, *vale, "--cache", "--output=line", "--", *files, deadline=deadline, findings=True)
     options = ["--offline"] if offline else []
-    links = link_tool and run(link_tool, "--cache", *options, "--include-fragments", "--exclude", TEMPLATE,
-                "--root-dir", ".", "--no-progress", "--mode", "plain", "--", *files, deadline=deadline)
+    # Nobody writes or follows the links there, and a service can refuse so many requests.
+    skipped = lockfiles(files)
+    pages = [name for name in files if name not in skipped]
+    links = link_tool and (not pages or run(link_tool, "--cache", *options, "--include-fragments", "--exclude", TEMPLATE,
+                "--root-dir", ".", "--no-progress", "--mode", "plain", "--", *pages, deadline=deadline))
     return bool(prose and links)
 
 
