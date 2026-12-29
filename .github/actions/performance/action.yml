@@ -1,0 +1,43 @@
+name: Monitor action durations
+description: Report slow steps in one comment on the triggering pull request.
+inputs:
+  targets:
+    description: JSON mapping workflow filenames to event names and measured step names.
+    required: true
+  history:
+    description: Number of earlier runs in the mean.
+    default: '5'
+  increase-percent:
+    description: Smallest increase over the mean to report, in percent. It must reach increase-seconds too.
+    default: '10'
+  increase-seconds:
+    description: Smallest increase over the mean to report, in seconds. It must reach increase-percent too.
+    default: '15'
+  max-seconds:
+    description: Report every step that takes longer.
+    default: '600'
+runs:
+  using: composite
+  steps:
+    # Every tool comes from the mise.toml and lockfile of this repository. The calling project can't change them.
+    - uses: jdx/mise-action@v5.8.0
+      with:
+        working_directory: ${{ github.action_path }}/../../..
+        # The next step installs just the tools it runs, and only for itself.
+        install: false
+        cache: false
+        env: false
+        add_shims_to_path: false
+    - name: Compare step durations
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+        MISE_LOCKED: '1'
+        TARGETS: ${{ inputs.targets }}
+        HISTORY: ${{ inputs.history }}
+        INCREASE_PERCENT: ${{ inputs.increase-percent }}
+        INCREASE_SECONDS: ${{ inputs.increase-seconds }}
+        MAX_SECONDS: ${{ inputs.max-seconds }}
+        PYTHONPATH: ${{ github.action_path }}/../../lib
+      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python gh -- python3 -B "$GITHUB_ACTION_PATH/performance.py"

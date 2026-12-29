@@ -1,0 +1,18 @@
+name: Run project checks
+description: Run the project's mise task within its time budget.
+inputs:
+  task:
+    description: Name of the project's mise task for checks outside Git hooks.
+    default: check
+  collect-failures:
+    description: Finish independent tasks after a failure.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Run project checks
+      shell: bash
+      env:
+        TASK: ${{ inputs.task }}
+        COLLECT_FAILURES: ${{ inputs.collect-failures }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh"

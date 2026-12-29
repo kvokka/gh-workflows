@@ -1,0 +1,23 @@
+name: Prepare project checks
+description: Install project tools and restore Vale packages and grammars.
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@v5.8.0
+    - name: Restore Vale packages and grammars
+      id: cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: .vale/styles
+        key: vale-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.vale.ini', 'mise.toml', 'mise.lock') }}
+    # Fetch and save before the checks, since a finding would discard the packages.
+    - name: Fetch Vale packages and grammars
+      if: steps.cache.outputs.cache-hit != 'true' && hashFiles('.vale.ini') != ''
+      shell: bash
+      run: mise exec -- vale sync --no-global --if-needed --plain-progress
+    - name: Save Vale packages and grammars
+      if: steps.cache.outputs.cache-hit != 'true' && hashFiles('.vale.ini') != ''
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: .vale/styles
+        key: ${{ steps.cache.outputs.cache-primary-key }}
