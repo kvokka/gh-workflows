@@ -16,7 +16,8 @@ Replace `REVISION` in the examples with the full hash of a commit on `main`.
 ## Git hooks
 
 The workflow runs the global [hk](https://hk.jdx.dev) hooks of [the dotfiles](https://github.com/kvokka/dotfiles)
-together with the hooks of the project. A project never copies the global ones. Its whole workflow file:
+together with the hooks of the project. It takes the global ones from a pinned commit. A project
+also works on a machine without them. Its whole workflow file:
 
 ```yaml
 name: Git hooks
@@ -34,9 +35,9 @@ To check pushes to the default branch as well, add `push` with that branch to `o
 
 - `hk.pkl` with its own steps alone. Put them in the top-level `steps`, so that `hk check` and a commit run the same
   ones. A step with the name of a global one replaces it. Without `hk.pkl` the global hooks run alone.
-- `mise.toml` with the tools that these steps need and the
-  [global layer](https://github.com/kvokka/dotfiles/blob/master/home/dot-config/mise/conf.d/hooks.toml) lacks. A version
-  in the project replaces the global one.
+- `mise.toml` with hk and every program that these steps call, even if the
+  [global layer](https://github.com/kvokka/dotfiles/blob/master/home/dot-config/mise/conf.d/hooks.toml) has it too. The
+  version of the project replaces the global one.
 
 ```pkl
 amends "hk:/Config.pkl"
@@ -133,7 +134,7 @@ One line in `mise.toml` installs the commands from a commit of this repository:
 | `report-laws` | Prints what a branch changes in laws, owner decisions and documents | The program `yq` |
 | `report-vulnerabilities` | Prints the known vulnerabilities of tools, actions and packages | `yq` |
 
-Each prints its findings and exits with 1 on a violation or an error, and with 0 otherwise. A report has no violations. They need Python 3.15, which the [global hooks](#git-hooks) bring along. `--help` lists the options of the last
+Each prints its findings and exits with 1 on a violation or an error, and with 0 otherwise. A report has no violations. They need Python 3.15. Pin it in the `mise.toml` of the project together with the programs of the last column. `--help` lists the options of the last
 three.
 
 ### Hook steps

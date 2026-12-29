@@ -1,4 +1,4 @@
-/// The hooks of this repository alone. The global ones come from the dotfiles of the owner.
+/// The hooks of this repository. mise.toml declares all they need. CI and some machines add those of kvokka/dotfiles.
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
