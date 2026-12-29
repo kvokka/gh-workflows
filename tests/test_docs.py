@@ -224,7 +224,7 @@ Vale.Repetition = suggestion
         self.write("mise.toml", line + "".join(f'{name} = "{TOOLS[name]}"\n' for name in ("vale", "lychee")))
         self.check()
         self.assertEqual(asked, [])
-        address = "https://github.com/kvokka/gh-workflows/archive/"
+        address = re.search(r'url = "([^{]+)', line)[1]
         for link in (f"{address}missing.tar.gz", address.replace("gh-workflows", "other")):
             with self.subTest(link=link):
                 self.write("guide.md", f"[Broken]({link})\n")
