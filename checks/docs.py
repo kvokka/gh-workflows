@@ -21,8 +21,6 @@ from generated import lockfiles
 
 # Seconds for the whole check.
 LIMIT = 300
-# The line of mise.toml that installs these commands has a template after this address, and Lychee ends the address there.
-TEMPLATE = r"^https[:]//github\.com/kvokka/gh-workflows/archive/$"
 
 
 def is_binary(path):
@@ -113,7 +111,7 @@ def check(files, *, offline=False):
     # Nobody writes or follows the links there, and a service can refuse so many requests.
     skipped = lockfiles(files)
     pages = [name for name in files if name not in skipped]
-    links = link_tool and (not pages or run(link_tool, "--cache", *options, "--include-fragments", "--exclude", TEMPLATE,
+    links = link_tool and (not pages or run(link_tool, "--cache", *options, "--include-fragments",
                 "--root-dir", ".", "--no-progress", "--mode", "plain", "--", *pages, deadline=deadline))
     return bool(prose and links)
 
