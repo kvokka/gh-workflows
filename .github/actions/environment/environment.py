@@ -11,14 +11,23 @@ from markdown_code import code_span
 from pull_request import read, update
 
 SIGNATURE = "<!-- gh-workflows:environment -->"
-# The catalog of standard variables in the checkout. Most projects have none.
-CATALOG = os.environ.get("STANDARDS")
+# The catalog of the project's own standard variables. Most projects have none.
+CATALOG = "standards/environment.toml"
 
 
-def standard_defaults():
-    if not CATALOG:
-        return {}
-    return defaults(tomllib.loads((Path(os.environ["GITHUB_WORKSPACE"]) / CATALOG).read_text()))
+def standard_defaults(head):
+    """Start from the shared catalog, then add the variables of the project. The project wins on the same name."""
+    shared = os.environ.get("STANDARDS")
+    result = defaults(tomllib.loads((Path(os.environ["GITHUB_WORKSPACE"]) / shared).read_text())) if shared else {}
+    own = read(CATALOG, head)
+    return result | (defaults(parse(own, CATALOG, head)) if own is not None else {})
+
+
+def parse(text, path, sha):
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise ValueError(f"Invalid TOML in {path!r} at {sha}") from None
 
 
 def defaults(data):
@@ -86,10 +95,7 @@ def load(path, sha, repo):
     text = read(path, sha)
     if text is None:
         raise RuntimeError(f"Cannot read {path!r} at {sha}")
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        raise ValueError(f"Invalid TOML in {path!r} at {sha}") from None
+    data = parse(text, path, sha)
     values = defaults(data) if path == CATALOG else variables(data)
     lines = declaration_lines(text, path == CATALOG)
     file_url = f"{repo}/blob/{sha}/{quote(path)}"
@@ -147,7 +153,7 @@ def table(path, old, new, standards):
         return []
     if catalog:
         return [
-            "### Shared defaults",
+            "### Standard variables",
             "",
             "| Variable | Change | Default before | Default after |",
             "| --- | --- | --- | --- |",
@@ -164,7 +170,7 @@ def table(path, old, new, standards):
 
 def report(files, base, head, url):
     repo = url.rsplit("/pull/", 1)[0]
-    standards = standard_defaults()
+    standards = standard_defaults(head)
     lines = []
     for path, refs in revisions(files, base, head):
         old = load(path, base, repo) if base in refs else {}

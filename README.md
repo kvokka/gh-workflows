@@ -5,6 +5,7 @@ Reusable GitHub workflows and actions. Replace `REVISION` in the examples with t
 | Name | What it does |
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
+| [Engineering principles](#engineering-principles) | Checks the laws, owner decisions and documentation of a project |
 | [checks](#project-checks) | Runs the project's `check` task within its time budget |
 | [setup-checks](#project-checks) | Installs the project's mise tools and Vale packages |
 | [environment](#environment-changes) | Comments on changed variables in `mise.toml` |
@@ -70,6 +71,51 @@ For any other format, configure the tool to fail in the step.
 The hooks run without the history of the project: Git shows them a repository without commits, where every file is
 staged. Set `clean_git_env = true` on a step that needs the real one or creates its own.
 
+## Engineering principles
+
+The workflow runs the checks of the private repository kvokka/engineering-principles on a project that keeps its laws
+and documentation in the same layout. Both repositories share one set of checks, and the code of the checks stays
+private: the workflow fetches one pinned commit of it for the run.
+
+```yaml
+name: Engineering principles
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  pull_request_target:
+    types: [opened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  principles:
+    uses: kvokka/gh-workflows/.github/workflows/engineering-principles.yml@REVISION
+    secrets:
+      ENGINEERING_PRINCIPLES_KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
+```
+
+- **`documentation`** runs on `pull_request`. It checks the prose with Vale and the local links with Lychee. The project
+  needs a `.vale.ini`, and Python 3.15, Vale and Lychee in its `mise.toml`.
+- **`reports`** runs on `pull_request_target` and never checks out the pull request. One comment lists the changed
+  documents with the diffs of laws and owner decisions. Another compares the
+  [environment variables](.github/actions/environment/README.md) with the shared catalog and that of the project.
+
+GitHub gives a skipped job for the other event of each run. The comments and logs show the content of the project, and
+the names of the plugin's presets when its laws change.
+
+The key is a read-only deploy key of kvokka/engineering-principles. Its owner creates it once and adds the private half
+to each project:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C gh-workflows -f ./principles-key
+gh repo deploy-key add ./principles-key.pub --repo kvokka/engineering-principles --title gh-workflows
+gh secret set ENGINEERING_PRINCIPLES_KEY --repo OWNER/PROJECT < ./principles-key
+rm ./principles-key ./principles-key.pub
+```
+
+Anyone who can push a branch to a project with this secret can read the private repository. Without the secret the jobs
+fail. That includes `documentation` on a pull request from a fork or from Dependabot.
+
 ## Project checks
 
 `setup-checks` installs the project's mise tools. In a project with a `.vale.ini` it also restores or fetches the Vale
@@ -119,17 +165,9 @@ jobs:
       - uses: kvokka/gh-workflows/.github/actions/environment@REVISION
 ```
 
-To compare with a catalog of standard variables, check out the base of the pull request first and name the file:
-
-```yaml
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-      - uses: kvokka/gh-workflows/.github/actions/environment@REVISION
-        with:
-          standards: standards/environment.toml
-```
+It compares the project with the catalog in its own `standards/environment.toml`, if there is one. The
+[engineering principles](#engineering-principles) workflow includes this report and starts from the shared catalog,
+so use one of the two.
 
 ## Action durations
 
@@ -161,7 +199,7 @@ jobs:
 
 To refresh the comment by hand, add `workflow_dispatch` with a required input `pull_request` and let `if` accept it.
 
-Both reports install their own Python and `gh` from the [mise.toml](mise.toml) and [lockfile](mise.lock) of this
+The reports of variables and durations install their own Python and `gh` from the [mise.toml](mise.toml) and [lockfile](mise.lock) of this
 repository. They ignore the tools of the runner and of the calling project, because they can write comments.
 
 ## Development

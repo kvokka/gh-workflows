@@ -2,7 +2,7 @@ name: Report environment variables
 description: Compare project variables and shared defaults in one pull request comment.
 inputs:
   standards:
-    description: Path in the checkout to a TOML catalog of the standard variables and their defaults.
+    description: Path in the workspace to a shared catalog. The project's own standards/environment.toml adds to it.
     default: ''
 runs:
   using: composite

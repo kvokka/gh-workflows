@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -34,13 +35,11 @@ class EnvironmentReport(unittest.TestCase):
         self.github = GitHub(self)
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
-        self.catalog = Path(workspace.name) / CATALOG
-        self.catalog.parent.mkdir()
-        self.catalog.write_text(STANDARDS)
-        for change in (patch.object(environment, "CATALOG", CATALOG),
-                       patch.dict(os.environ, GITHUB_WORKSPACE=workspace.name)):
-            change.start()
-            self.addCleanup(change.stop)
+        self.shared = Path(workspace.name) / "shared.toml"
+        self.shared.write_text(STANDARDS)
+        change = patch.dict(os.environ, GITHUB_WORKSPACE=workspace.name, STANDARDS="shared.toml")
+        change.start()
+        self.addCleanup(change.stop)
 
     def serve(self, before, after, path="mise.toml", **state):
         trees = {sha: {} if text is None else {path: text} for sha, text in (("base", before), ("head", after))}
@@ -107,7 +106,7 @@ class EnvironmentReport(unittest.TestCase):
         old = '[LIMIT]\ndefault = 42\ndescription = "Seconds"\n'
         new = old.replace("42", "45") + '[TRIES]\ndefault = 3\ndescription = "Attempts"'
         body = self.render(old, new, environment.CATALOG)
-        self.assertIn("### Shared defaults", body)
+        self.assertIn("### Standard variables", body)
         self.assertIn(
             f"[`LIMIT`]({REPO}/blob/head/{environment.CATALOG}#L1) | Changed | `42` | `45` |",
             body,
@@ -122,11 +121,22 @@ class EnvironmentReport(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.render(None, "[INVALID]\ndefault = 1", environment.CATALOG)
 
-    def test_project_without_a_catalog(self):
-        text = '[env]\nCI_BUDGET_SECONDS = "400"\n'
-        with patch.object(environment, "CATALOG", None):
-            self.assertIn("| Added | No | — | — | Hidden |", self.render(None, text))
-            self.assertIsNone(self.render(None, STANDARDS, CATALOG))
+    def test_project_extends_the_shared_catalog(self):
+        own = '[RETRIES]\ndefault = 3\ndescription = "Attempts"\n[TEST_BUDGET_SECONDS]\ndefault = 60\ndescription = "Seconds"\n'
+        text = "[env]\nCI_BUDGET_SECONDS = 400\nRETRIES = 5\nTEST_BUDGET_SECONDS = 30\n"
+        files = [{"filename": "mise.toml", "status": "added"}]
+        for shared, ci in (("shared.toml", "Yes | `300` | — | `400`"), ("", "No | — | — | Hidden")):
+            with self.subTest(shared=shared), patch.dict(os.environ, STANDARDS=shared):
+                self.github.serve(trees={"base": {}, "head": {"mise.toml": text, CATALOG: own}})
+                body = environment.report(files, "base", "head", PR)
+                self.assertRegex(body, rf"CI_BUDGET_SECONDS.* \| Added \| {re.escape(ci)} \|")
+                self.assertRegex(body, r"RETRIES.* \| Added \| Yes \| `3` \| — \| `5` \|")
+                self.assertRegex(body, r"TEST_BUDGET_SECONDS.* \| Added \| Yes \| `60` \| — \| `30` \|")
+
+    def test_invalid_project_catalog(self):
+        self.github.serve(trees={"base": {}, "head": {CATALOG: "[broken"}})
+        with self.assertRaisesRegex(ValueError, "Invalid TOML in 'standards/environment.toml' at head"):
+            environment.report([], "base", "head", PR)
 
     def test_table_default_is_data_and_project_paths_stay_private(self):
         catalog = '[ROOT]\ndefault = { inside = "OTHER" }\ndescription = "Directory"'
@@ -150,7 +160,7 @@ class EnvironmentReport(unittest.TestCase):
         removed = self.render(old, None, environment.CATALOG)
         self.assertIn(f"({REPO}/blob/base/{environment.CATALOG}#L1)", removed)
         self.assertIn('| Removed | `"old path"` | — |', removed)
-        self.catalog.write_text(new)
+        self.shared.write_text(new)
         body = self.render(None, '[env]\nROOT = "private"')
         self.assertIn('| Added | Yes | `""` | — | Hidden |', body)
         self.assertNotIn("private", body)

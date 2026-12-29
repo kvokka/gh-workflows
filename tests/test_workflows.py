@@ -58,18 +58,6 @@ class Workflows(unittest.TestCase):
                 self.assertIn("github.event.pull_request.number", concurrency["group"])
         self.assertGreater(checked, 0)
 
-    def test_global_hooks_have_one_pin_that_renovate_updates(self):
-        settings = json.loads((GITHUB.parent / "renovate.json").read_text())
-        manager, = settings["customManagers"]
-        workflow = GITHUB / "workflows/git-hooks.yml"
-        self.assertRegex(str(workflow.relative_to(GITHUB.parent)), manager["managerFilePatterns"][0].strip("/"))
-        # Renovate writes a named group without the P of Python.
-        pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
-        found, = re.finditer(pattern, workflow.read_text())
-        pins = [step["with"]["ref"] for step in steps(self.files["workflows/git-hooks.yml"])
-                if step.get("with", {}).get("repository") == "kvokka/dotfiles"]
-        self.assertEqual(pins, [found["currentDigest"]])
-
     def test_reports_run_their_own_pinned_tools(self):
         pinned = tomllib.loads((GITHUB.parent / "mise.toml").read_text())["tools"]
         for name in ("environment", "performance"):
@@ -82,6 +70,40 @@ class Workflows(unittest.TestCase):
                 self.assertLessEqual({"python", "gh"}, set(tools[1].split()))
                 self.assertLessEqual(set(tools[1].split()), pinned.keys())
                 self.assertEqual(report["env"]["MISE_LOCKED"], "1")
+
+    def test_renovate_updates_the_only_pin_of_each_shared_repository(self):
+        managers = json.loads((GITHUB.parent / "renovate.json").read_text())["customManagers"]
+        for name, repository in (("git-hooks", "kvokka/dotfiles"), ("engineering-principles", "kvokka/engineering-principles")):
+            with self.subTest(workflow=name):
+                file = GITHUB / f"workflows/{name}.yml"
+                manager, = (entry for entry in managers
+                            if re.search(entry["managerFilePatterns"][0].strip("/"), str(file.relative_to(GITHUB.parent))))
+                # Renovate writes a named group without the P of Python.
+                found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), file.read_text())
+                data = self.files[f"workflows/{name}.yml"]
+                pins = {step["with"]["ref"].replace("${{ env.ENGINEERING_PRINCIPLES_SHA }}", data.get("env", {}).get("ENGINEERING_PRINCIPLES_SHA", ""))
+                        for step in steps(data) if step.get("with", {}).get("repository") == repository}
+                self.assertEqual(pins, {found["currentDigest"]})
+
+    def test_writing_job_never_checks_out_the_pull_request(self):
+        jobs = self.files["workflows/engineering-principles.yml"]["jobs"]
+        self.assertIn("github.event_name == 'pull_request_target'", jobs["reports"]["if"])
+        self.assertIn("github.event_name == 'pull_request'", jobs["documentation"]["if"])
+        self.assertNotIn("write", jobs["documentation"]["permissions"].values())
+        for step in jobs["reports"]["steps"]:
+            if step.get("uses", "").startswith("actions/checkout@"):
+                self.assertIn(step["with"]["repository"], ("${{ fromJSON(toJSON(job)).workflow_repository }}", "kvokka/engineering-principles"))
+                self.assertIs(step["with"]["persist-credentials"], False)
+
+    def test_deploy_key_is_checked_without_showing_it(self):
+        key = "".join(f"-----{edge} OPENSSH PRIVATE KEY-----\n{text}" for edge, text in (("BEGIN", "synthetic\n"), ("END", "")))
+        for value, message in ((key, None), ("", "is missing"), ("synthetic", "whole private key"), (key[:50], "whole private key")):
+            with self.subTest(message=message):
+                result = subprocess.run(["bash", GITHUB / "lib/deploy-key.sh"], env={"PATH": "/usr/bin:/bin", "KEY": value},
+                                        text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 1 if message else 0)
+                self.assertNotIn("synthetic", result.stdout + result.stderr)
+                self.assertIn(message or "", result.stdout)
 
     def test_cache_keys_follow_content_and_tool_versions(self):
         checked = 0
@@ -98,7 +120,7 @@ class Workflows(unittest.TestCase):
                     self.assertNotIn("sha", re.sub(r"hashFiles\([^)]*\)", "", key))
                     for tools in ("'mise.toml'", "'mise.lock'"):
                         self.assertIn(tools, key)
-        self.assertEqual(checked, 1)
+        self.assertEqual(checked, 2)
 
 
 if __name__ == "__main__":

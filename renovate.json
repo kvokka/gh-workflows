@@ -18,6 +18,15 @@
       "matchStrings": ["repository: (?<depName>kvokka/dotfiles)\\s+ref: (?<currentDigest>[a-f0-9]{40}) # (?<currentValue>\\S+)"],
       "packageNameTemplate": "https://github.com/{{{depName}}}",
       "datasourceTemplate": "git-refs"
+    },
+    {
+      "description": "The commit of the private checks. Renovate needs access to that repository",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/engineering-principles\\.yml$/"],
+      "matchStrings": ["ENGINEERING_PRINCIPLES_SHA: (?<currentDigest>[a-f0-9]{40}) # (?<currentValue>\\S+)"],
+      "depNameTemplate": "kvokka/engineering-principles",
+      "packageNameTemplate": "https://github.com/{{{depName}}}",
+      "datasourceTemplate": "git-refs"
     }
   ]
 }
