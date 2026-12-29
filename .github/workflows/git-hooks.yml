@@ -8,6 +8,10 @@ on:
         description: Command that installs what the project's own hooks need besides its mise tools, such as `npm ci`.
         type: string
         default: ''
+      dotfiles:
+        description: Commit of the dotfiles that holds the global hooks. Only the dotfiles set it, to test their own change.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -44,7 +48,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: kvokka/dotfiles
-          ref: ba569720604a54a64800dba7dc381edc8ac73241 # master
+          ref: ${{ inputs.dotfiles || 'ba569720604a54a64800dba7dc381edc8ac73241' }} # master
           path: .shared-hooks/dotfiles
           persist-credentials: false
       - name: Move the shared files out of the project
