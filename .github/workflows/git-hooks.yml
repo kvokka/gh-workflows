@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: kvokka/dotfiles
-          ref: ${{ inputs.dotfiles || '90c5c21dc659f5bba862515f862dac67be5f88fb' }} # master
+          ref: ${{ inputs.dotfiles || '7b9a9a87893e70991a0f5d4ac70d8796e6d23bdf' }} # master
           path: .shared-hooks/dotfiles
           persist-credentials: false
       - name: Move the shared files out of the project
