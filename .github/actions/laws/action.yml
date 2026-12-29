@@ -1,5 +1,9 @@
-name: Report laws, decisions and documentation
-description: Keep one pull request comment with the changes to laws, owner decisions and documentation of the repository.
+name: Report laws, decisions, documentation and vulnerabilities
+description: Keep one pull request comment on the repository. It holds the changes to its laws, owner decisions and documentation, and its known vulnerabilities.
+inputs:
+  vulnerabilities:
+    description: Result of the action vulnerabilities from a job without the right to write. Empty if that job gave none.
+    required: true
 runs:
   using: composite
   steps:
@@ -18,5 +22,6 @@ runs:
         GH_TOKEN: ${{ github.token }}
         MISE_GITHUB_TOKEN: ${{ github.token }}
         MISE_LOCKED: '1'
+        VULNERABILITIES: ${{ inputs.vulnerabilities }}
         PYTHONPATH: ${{ github.action_path }}/../../lib:${{ github.action_path }}/../../../checks
       run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python yq gh -- python3 -B "$GITHUB_ACTION_PATH/comment.py"

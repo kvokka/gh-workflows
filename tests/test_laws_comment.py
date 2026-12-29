@@ -8,6 +8,10 @@ from github_double import GitHub
 from laws_project import CONFIG, ROOT, TWO_FOLDERS, LawsProject, law
 
 ACTION = ROOT / ".github/actions/laws"
+CLEAN = {"commit": "", "findings": [], "uncovered": [], "failures": [], "lockfiles": [], "unscanned": [], "counts": {"tools": 2, "actions": 1}}
+FINDING = {"kind": "tool", "name": "yq", "version": "4.1.0", "where": "mise.toml", "id": "CVE-2026-1", "summary": "Reads a file",
+           "severity": "high", "update": True, "fixed": ""}
+LINE = "No known vulnerabilities in 2 tools and 1 action."
 
 
 class LawsComment(LawsProject):
@@ -18,9 +22,10 @@ class LawsComment(LawsProject):
         # The action asks the server for the commits. Git finds the repository of the test at that address.
         (self.home / "server.gitconfig").write_text(f'[url "file://{self.root}"]\ninsteadOf = https://example.org/o/project\n')
 
-    def publish(self, status=0, source="o/project", author="someone", **env):
+    def publish(self, status=0, source="o/project", author="someone", scan=None, **env):
+        scan = json.dumps(CLEAN) if scan is None else scan
         step = json.loads(subprocess.check_output(["yq", "-o=json", ".runs.steps[-1]", ACTION / "action.yml"]))
-        values = {"github.action_path": str(ACTION), "github.token": "synthetic"}
+        values = {"github.action_path": str(ACTION), "github.token": "synthetic", "inputs.vulnerabilities": scan}
         for key, text in step["env"].items():
             for expression, value in values.items():
                 text = text.replace(f"${{{{ {expression} }}}}", value)
@@ -54,7 +59,29 @@ class LawsComment(LawsProject):
                 comment, = self.github.bodies()
                 local = self.run_report("--base", base)
                 self.assertIn("### Law sizes", local)
-                self.assertEqual(comment, "<!-- gh-workflows:laws -->\n" + local.rstrip("\n"))
+                self.assertEqual(comment, f"<!-- gh-workflows:laws -->\n{local}\n{LINE}")
+
+    def test_vulnerabilities_join_the_comment_and_the_job_passes(self):
+        base, head = self.commit({"app.py": "old"}), self.commit({"app.py": "new"})
+        self.pull(base, head)
+        # A clean scan alone needs no comment.
+        self.publish()
+        self.assertEqual(self.github.bodies(), [])
+        for name, scan, text in (
+            ("finding", json.dumps(CLEAN | {"findings": [FINDING]}), "- `yq` `4.1.0` in `mise.toml`: [`CVE-2026-1`]"),
+            ("incomplete", json.dumps(CLEAN | {"failures": ["mise audit failed: no network"]}), "- `mise audit failed: no network`"),
+            ("no result", "", "The job vulnerabilities gave no result."), ("no data", "$(touch ran)", "The job vulnerabilities gave no result."),
+        ):
+            with self.subTest(scan=name):
+                self.publish(scan=scan)
+                comment, = self.github.bodies()
+                self.assertTrue(comment.startswith("<!-- gh-workflows:laws -->\n## Known vulnerabilities\n"), comment)
+                self.assertIn(text, comment)
+        self.assertFalse((self.home / "ran").exists())
+        self.pull(base, self.commit({"app.py": "new", "docs/a.md": "# A"}))
+        self.publish(scan=json.dumps(CLEAN | {"findings": [FINDING]}))
+        comment, = self.github.bodies()
+        self.assertLess(comment.index("### Documentation"), comment.index("## Known vulnerabilities"))
 
     def test_run_that_cannot_comment_shows_the_report_in_its_summary(self):
         base, head = self.commit({"app.py": ""}), self.commit({"docs/a.md": "# A"})
@@ -65,7 +92,7 @@ class LawsComment(LawsProject):
             with self.subTest(source=source, author=author):
                 (self.home / "summary").unlink(missing_ok=True)
                 self.publish(source=source, author=author)
-                self.assertEqual((self.home / "summary").read_text(), "<!-- gh-workflows:laws -->\n" + self.run_report("--base", base))
+                self.assertEqual((self.home / "summary").read_text(), f"<!-- gh-workflows:laws -->\n{self.run_report('--base', base)}\n{LINE}\n")
                 self.assertEqual(self.github.writes(), [])
 
     def test_comment_goes_when_nothing_is_left_to_report(self):

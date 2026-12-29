@@ -5,7 +5,7 @@ Replace `REVISION` in the examples with the full hash of a commit on `main`.
 | Name | What it does |
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
-| [Laws and documentation](#laws-and-documentation) | Checks the documentation and reports changes to laws, owner decisions and documents |
+| [Laws and documentation](#laws-and-documentation) | Checks the documentation and reports changes to laws, owner decisions and documents, and known vulnerabilities |
 | [Commands](#commands) | The same checks for a commit or a terminal, and three more: markers, file length and changelog |
 | [Renovate preset](#renovate-preset) | Updates the pins of this repository, the mise tools and the actions of a project |
 | [Project checks](#project-checks) | Runs the project's `check` task within its time budget |
@@ -94,12 +94,26 @@ jobs:
 
 - **`documentation`** runs [`check-docs --offline`](#commands) on the files of the pull request. The project needs a
   `.vale.ini`, and Python, Vale and Lychee in its `mise.toml`.
-- **`report`** keeps one comment with the output of [`report-laws`](#the-report). It can write comments, so it fetches the
-  two commits into an empty repository and reads their files as data. It never checks out or runs anything of the pull
-  request.
+- **`vulnerabilities`** runs [`report-vulnerabilities`](#known-vulnerabilities) on the pull request. The job has no right to
+  write and hands its result to the next one. It informs and never fails.
+- **`report`** keeps one comment with the output of [`report-laws`](#the-report) and the vulnerabilities. A clean scan adds
+  one line and never causes a comment by itself. A scan that couldn't run says so. The job can write comments, so it
+  fetches the two commits into an empty repository and reads their files as data. It never checks out or runs anything of
+  the pull request.
 
 On a pull request from a fork or from Dependabot, GitHub doesn't let a workflow comment. The report then appears in the
 summary of the run.
+
+A project without a `.vale.ini` leaves the documentation out and keeps the rest:
+
+```yaml
+    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@REVISION
+    with:
+      documentation: false
+```
+
+The run then has a job `no-documentation` with a notice. That job fails once the project has a `.vale.ini`, and without
+this input a missing one fails the job `documentation`.
 
 ## Commands
 
@@ -117,10 +131,10 @@ One line in `mise.toml` installs the commands from a commit of this repository:
 | `check-changelog` | Checks the layout of the changelog and its archives | |
 | `check-docs` | Checks prose with Vale and links with Lychee | Vale, Lychee |
 | `report-laws` | Prints what a branch changes in laws, owner decisions and documents | The program `yq` |
+| `report-vulnerabilities` | Prints the known vulnerabilities of tools, actions and packages | `yq` |
 
-Each prints its findings and exits with 1 on a violation or an error, and with 0 otherwise. `report-laws` has no
-violations. They need Python 3.15, which the [global hooks](#git-hooks) bring along. `--help` lists the options of the last
-two.
+Each prints its findings and exits with 1 on a violation or an error, and with 0 otherwise. A report has no violations. They need Python 3.15, which the [global hooks](#git-hooks) bring along. `--help` lists the options of the last
+three.
 
 ### Hook steps
 
@@ -173,6 +187,24 @@ local output alone. The sections:
 - **Owner decisions, laws and presets:** a diff of each changed section.
 
 It never looks for laws or presets outside the repository. A project without laws gets the list of changed pages.
+
+### Known vulnerabilities
+
+`report-vulnerabilities` looks up what the repository pins, with programs that the project already has:
+
+- **Tools**, by `mise audit`, in each configuration of mise, also in a folder such as `home/dot-config/mise`. A `mise.lock` beside it gives
+  the installed version of a short one.
+- **Actions**, by `mise audit` too, in the workflows and in each `action.yml`. A commit hash needs its release in the comment, as in
+  `# v7.0.1`.
+- **Packages** in `bun.lock` by `bun audit` and in `package-lock.json` by `npm audit`, in the versions of Bun and Node that
+  the project pins in a configuration of mise. The report lists every other lockfile as not scanned. [Renovate](#renovate-preset) looks up the direct packages there.
+
+It reads these files as data. It never loads the configuration of the project. Bun and npm get a copy of the lockfile and
+nothing else. Tools that a machine has from elsewhere don't count.
+
+For each finding the report says whether an update helps, and folds the ones without a fix. It lists what no source
+covers. If a file or a source gave no answer, it calls the scan incomplete and the command exits with 1. With findings
+alone, it exits with 0.
 
 ### Settings
 
