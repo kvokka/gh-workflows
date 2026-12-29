@@ -142,10 +142,11 @@ class GitHooks(unittest.TestCase):
         self.assertIn("Files: no hook ran.", self.check(False))
 
     def test_project_tools_add_to_the_global_ones(self):
-        self.project('["own"] { check = "yq --version" }')
+        # The runners of GitHub have no Ruff of their own.
+        self.project('["own"] { check = "ruff --version" }')
         self.assertIn("✗ own", self.check(False))
-        self.commit(**{"mise.toml": f'[tools]\nyq = "{self.tools["yq"]}"\n'})
-        self.assertIn("mikefarah/yq", self.check(True))
+        self.commit(**{"mise.toml": f'[tools]\nruff = "{self.tools["ruff"]}"\n'})
+        self.assertIn(f"ruff {self.tools['ruff']}", self.check(True))
 
     def test_any_commit_message_of_the_range(self):
         self.commit("One", message="no type")
