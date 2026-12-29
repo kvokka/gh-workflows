@@ -180,16 +180,17 @@ change the major one, or the minor one before 1.0.
 ### Merge with squash
 
 Release Please reads the commits of `main` from the newest one down to the last release. An ordinary merge keeps the old dates
-of the commits it brings. If a pull request is older than the last release, its breaking change doesn't raise the version, and
-a changelog can miss it entirely. A squash puts one new commit on top, with the title of the pull request. If the pull
-request has a single commit, GitHub suggests the title of that commit instead.
+of the commits it brings. If a pull request started before the last release, its breaking change doesn't raise the version, and
+a changelog can miss it entirely. A squash puts one new commit on top, with the title of the pull request. For a
+pull request with one commit, GitHub suggests the title of that commit instead.
 
 ### Separate components
 
-A repository can release parts with versions of their own, such as plugins. All of them share one release pull request. In
+A repository can release parts with versions of their own, such as plugins. They share one release pull request. In
 `release-please-config.json`, leave out `include-component-in-tag`, `changelog-type` and `skip-changelog`. List each part
 under `packages` with its `component`, and give the manifest a version for each path. Each part then gets a `CHANGELOG.md` and
-a tag such as `gate-guard-v0.1.0`. [kvokka-harness-plugins](https://github.com/kvokka/kvokka-harness-plugins) is set up this way.
+a tag such as `gate-guard-v0.1.0`. For an example, see the repository
+[kvokka-harness-plugins](https://github.com/kvokka/kvokka-harness-plugins).
 
 An empty commit with `Release-As` sets the version of every part. To set one, put that line in a commit that changes the part.
 
