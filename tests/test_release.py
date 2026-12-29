@@ -95,7 +95,7 @@ class Release(unittest.TestCase):
             self.assertEqual({release["body"] for release in published}, {"From the pull request"})
 
     def test_notes_list_a_pull_request_merged_seconds_before_the_release(self):
-        lines = [f"* {title} in https://github.com/o/project/pull/{number}" for title, number in (("feat: A", 17), ("fix: B", 8), ("release", 7))]
+        lines = [f"* {title} in https://example.org/o/project/pull/{number}" for title, number in (("feat: A", 17), ("fix: B", 8), ("release", 7))]
         self.run_script("publish", {"contents": {"content": encoded(**{"changelog-type": "github"})}, "releases?": [draft(1)],
                                     "pulls": [{"number": 7}], "generate-notes": {"body": "\n".join(lines)}})
         release, = json.loads(self.state.read_text())["releases?"]
