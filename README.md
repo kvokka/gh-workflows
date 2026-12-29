@@ -165,9 +165,9 @@ for an approval. Leave them waiting: the release runs the [project checks](#proj
    ```
 
    The workflow requires `draft`, so that a release gets its files before anyone sees it. The `github` type lists each pull
-   request once, `docs` and `chore` included. Remove `skip-changelog` to keep a `CHANGELOG.md` too.
-   [More settings](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md) update the version in
-   other files.
+   request once, `docs` and `chore` included. GitHub Releases keep the notes, so `skip-changelog` leaves out a
+   `CHANGELOG.md`. [More settings](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md) update
+   the version in other files.
 3. Add `.release-please-manifest.json` with the version of the last release, such as `{ ".": "0.0.1" }`. The tag of
    that release starts with `v`.
 4. If the release has files, write a mise task that puts them into `dist` and name it in `files`. The task finds the
