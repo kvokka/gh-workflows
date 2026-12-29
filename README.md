@@ -149,7 +149,8 @@ for an approval. Leave them waiting: the release runs the [project checks](#proj
 
 1. In **Settings > Actions > General**, turn on `Allow GitHub Actions to create and approve pull requests`. That takes an
    admin of the repository.
-2. Add `release-please-config.json`:
+2. In **Settings > General**, turn off `Allow merge commits` and [merge with squash](#merge-with-squash).
+3. Add `release-please-config.json`:
 
    ```json
    {
@@ -168,13 +169,29 @@ for an approval. Leave them waiting: the release runs the [project checks](#proj
    request once, `docs` and `chore` included. GitHub Releases keep the notes, so `skip-changelog` leaves out a
    `CHANGELOG.md`. [More settings](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md) update
    the version in other files.
-3. Add `.release-please-manifest.json` with the version of the last release, such as `{ ".": "0.0.1" }`. The tag of
+4. Add `.release-please-manifest.json` with the version of the last release, such as `{ ".": "0.0.1" }`. The tag of
    that release starts with `v`.
-4. If the release has files, write a mise task that puts them into `dist` and name it in `files`. The task finds the
+5. If the release has files, write a mise task that puts them into `dist` and name it in `files`. The task finds the
    version in `.release-please-manifest.json`. Without files, leave out `with`.
 
 Commit messages decide on the version: `fix` and other types raise the patch version, `feat` the minor one, and a breaking
 change the major one, or the minor one before 1.0.
+
+### Merge with squash
+
+Release Please reads the commits of `main` from the newest one down to the last release. An ordinary merge keeps the old dates
+of the commits it brings. If a pull request is older than the last release, its breaking change doesn't raise the version, and
+a changelog can miss it entirely. A squash puts one new commit on top, with the title of the pull request. If the pull
+request has a single commit, GitHub suggests the title of that commit instead.
+
+### Separate components
+
+A repository can release parts with versions of their own, such as plugins. All of them share one release pull request. In
+`release-please-config.json`, leave out `include-component-in-tag`, `changelog-type` and `skip-changelog`. List each part
+under `packages` with its `component`, and give the manifest a version for each path. Each part then gets a `CHANGELOG.md` and
+a tag such as `gate-guard-v0.1.0`. [kvokka-harness-plugins](https://github.com/kvokka/kvokka-harness-plugins) is set up this way.
+
+An empty commit with `Release-As` sets the version of every part. To set one, put that line in a commit that changes the part.
 
 ### Release
 
