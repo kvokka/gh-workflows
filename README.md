@@ -5,7 +5,8 @@ Reusable GitHub workflows and actions. Replace `REVISION` in the examples with t
 | Name | What it does |
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
-| [Engineering principles](#engineering-principles) | Checks the laws, owner decisions, documentation and file length of a project |
+| [Checks for hk](#checks-for-hk) | Three commands for a project's own hooks: markers, file length and changelog |
+| [Engineering principles](#engineering-principles) | Checks the laws, owner decisions and documentation of a project |
 | [checks](#project-checks) | Runs the project's `check` task within its time budget |
 | [setup-checks](#project-checks) | Installs the project's mise tools and Vale packages |
 | [environment](#environment-changes) | Comments on changed variables in `mise.toml` |
@@ -71,6 +72,58 @@ For any other format, configure the tool to fail in the step.
 The hooks run without the history of the project: Git shows them a repository without commits, where every file is
 staged. Set `clean_git_env = true` on a step that needs the real one or creates its own.
 
+## Checks for hk
+
+Three commands for the hooks of a project. They run on a commit and, through the [Git hooks](#git-hooks) workflow, on the
+whole tree in CI. One line in `mise.toml` installs all three from a commit of this repository:
+
+```toml
+[tools]
+"http:gh-workflows" = { version = "REVISION", url = "https://github.com/kvokka/gh-workflows/archive/{{ version }}.tar.gz", strip_components = 1, bin_path = "checks/bin" }
+```
+
+Call the ones you need by name in `hk.pkl`:
+
+```pkl
+amends "hk:/Config.pkl"
+
+steps {
+  ["markers"] { check = "check-markers" }
+  ["file_lines"] { check = "check-file-lines {{files}}" }
+  ["changelog"] { check = "check-changelog" }
+}
+```
+
+- **`check-markers`** reads every file in the Git index. The crown may mark an owner decision and the scales a law only in
+  the paths that the settings list.
+- **`check-file-lines`** counts the lines of the source files you pass, or of every tracked one. It leaves out generated
+  and vendored files. If a formatter in the same `hk.pkl` changes a file, hk runs this check after it.
+- **`check-changelog`** checks that `CHANGELOG.md` holds the current major release and that `engineering/changelog_history`
+  holds an archive for each earlier one. It passes in a project whose settings don't ask for a changelog.
+
+Each prints the file and the reason and exits with 1 on a violation, and with 0 otherwise. They need Python 3.15, which
+the global hooks bring along.
+
+The settings are in `.engineering-principles.toml` in the root of the project. The checks read the staged version. Without
+the file they use [the defaults](checks/defaults.toml). Write only what differs:
+
+```toml
+changelog = true
+decisions = ["docs/", "AGENTS.md#Owner decisions"]
+laws = ["engineering/laws/"]
+
+[sourceFiles]
+maxLines = 600
+extensions = ["py", "mjs"]
+ignore = ["/api/clients/**"]
+```
+
+A path in `decisions` or `laws` that ends with a slash covers the `.md` files below it except `README.md` and `AGENTS.md`.
+A heading after `#` limits the permission to that section. `ignore` takes
+[Git ignore patterns](https://git-scm.com/docs/gitignore#_pattern_format) and adds to the defaults. Every other key
+replaces its default. Other tools can keep settings in the same file, so the checks skip a key they don't know outside
+`sourceFiles`.
+
 ## Engineering principles
 
 The workflow runs the checks of the private repository kvokka/engineering-principles on a project that keeps its laws
@@ -94,9 +147,8 @@ jobs:
       ENGINEERING_PRINCIPLES_KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
 ```
 
-- **`checks`** runs on `pull_request`. It checks the prose with Vale and the local links with Lychee, then the places of
-  the law and owner markers, the length of source files, and the changelog if the project's settings ask for one. The
-  project needs a `.vale.ini`, and Python 3.15, Vale and Lychee in its `mise.toml`.
+- **`documentation`** runs on `pull_request`. It checks the prose with Vale and the local links with Lychee. The project
+  needs a `.vale.ini`, and Python 3.15, Vale and Lychee in its `mise.toml`.
 - **`reports`** runs on `pull_request_target` and never checks out the pull request. One comment lists the changed
   documents with the diffs of laws and owner decisions. Another compares the
   [environment variables](.github/actions/environment/README.md) with the shared catalog and that of the project.
@@ -115,7 +167,7 @@ rm ./principles-key ./principles-key.pub
 ```
 
 Anyone who can push a branch to a project with this secret can read the private repository. Without the secret the jobs
-fail. That includes `checks` on a pull request from a fork or from Dependabot.
+fail. That includes `documentation` on a pull request from a fork or from Dependabot.
 
 ## Project checks
 

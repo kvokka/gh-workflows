@@ -1,0 +1,15 @@
+# A project overrides these keys in its .engineering-principles.toml.
+changelog = false
+decisions = ["engineering/laws/", "engineering/docs/", "docs/"]
+laws = ["engineering/laws/"]
+
+[sourceFiles]
+maxLines = 500
+extensions = ["go", "py", "ts", "rs", "js", "tsx", "bash", "sh", "zsh"]
+# A project adds to this list and replaces every other value.
+ignore = [
+  "target/", "node_modules/", "venv/", ".venv/", "vendor/",
+  "third_party/", "third-party/", "site-packages/",
+  "generated/", "__generated__/", "*.generated.*", "*.gen.*",
+  "*.min.js", "*.pb.go", "*_pb2.py",
+]
