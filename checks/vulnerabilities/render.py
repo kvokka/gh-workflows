@@ -10,26 +10,29 @@ LIMIT = 5000
 NAMES = 20
 ITEMS = 100
 FIELD = 200
+# Linux accepts 128 KiB for one variable of the environment.
+ENCODED = 100_000
 SUMMARY = 120
 NAME = 60
 CAUSES = 10
 TEXT = ("kind", "name", "version", "where", "id", "summary", "severity", "fixed")
 DATABASE = "https://osv.dev"
 LEVELS = ("critical", "high", "medium", "low", "")
-KINDS = {"tools": "tool", "actions": "action", "lockfiles": "lockfile"}
+KINDS = {"tools": "tool", "actions": "action"}
+LISTS = ("uncovered", "failures", "lockfiles", "unscanned")
 
 
-def dump(result):
+def dump(result, items=ITEMS):
     """Encode the result for another job, short enough for a variable of the environment."""
     def text(value):
         return value[:FIELD]
 
     ranked = sorted(result["findings"], key=rank)
-    return json.dumps(result | {
-        "findings": [{key: text(value) if isinstance(value, str) else value for key, value in item.items()} for item in ranked[:ITEMS]],
-        "uncovered": list(map(text, result["uncovered"][:ITEMS])), "failures": list(map(text, result["failures"][:ITEMS])),
-        "omitted": max(0, len(ranked) - ITEMS),
+    encoded = json.dumps(result | {
+        "findings": [{key: text(value) if isinstance(value, str) else value for key, value in item.items()} for item in ranked[:items]],
+        **{key: list(map(text, result[key][:items])) for key in LISTS}, "omitted": max(0, len(ranked) - items),
     })
+    return encoded if len(encoded) <= ENCODED else dump(result, items // 2)
 
 
 def load(text):
@@ -40,8 +43,8 @@ def load(text):
             re.fullmatch("|[0-9a-f]{40}", result["commit"])
             and all(isinstance(result["counts"][kind], int) for kind in KINDS)
             and isinstance(result.get("omitted", 0), int)
-            and all(isinstance(result[key], list) for key in ("findings", "uncovered", "failures"))
-            and all(isinstance(name, str) for name in [*result["uncovered"], *result["failures"]])
+            and all(isinstance(result[key], list) for key in ("findings", *LISTS))
+            and all(isinstance(name, str) for key in LISTS for name in result[key])
             and all(isinstance(item[key], str) for item in result["findings"] for key in TEXT)
             and all(item["update"] in (True, False, None) and item["severity"] in LEVELS for item in result["findings"])
         )
@@ -76,12 +79,24 @@ def entry(item):
         advice = "The latest release is unknown."
     else:
         advice = "The latest release has it too." if item["kind"] == "tool" else "The advisory names no fixed release."
-    return f"- {code_span(item['name'])} {code_span(item['version'])}{where}: {details}. {advice}"
+    version = f" {code_span(item['version'])}" if item["version"] else ""
+    return f"- {code_span(item['name'])}{version}{where}: {details}. {advice}"
 
 
-def counted(counts):
+def scanned(result):
+    counts = result["counts"]
     parts = [f"{counts[kind]} {name}{'' if counts[kind] == 1 else 's'}" for kind, name in KINDS.items()]
-    return f"{parts[0]}, {parts[1]} and {parts[2]}"
+    if result["lockfiles"]:
+        return f"{parts[0]}, {parts[1]} and the packages of {listed(result['lockfiles'])}"
+    return " and ".join(parts)
+
+
+def rest(result):
+    """Say what the scan left out."""
+    text = f" No source covers {listed(result['uncovered'])}." if result["uncovered"] else ""
+    if result["unscanned"]:
+        text += f" Nobody scanned the packages of {listed(result['unscanned'])} here."
+    return text
 
 
 def quiet(result):
@@ -90,9 +105,8 @@ def quiet(result):
 
 def render(result, head=""):
     """Return one line for a clean result and a section for any other."""
-    uncovered = f" No source covers {listed(result['uncovered'])}." if result["uncovered"] else ""
     if quiet(result):
-        return f"No known vulnerabilities in {counted(result['counts'])}.{uncovered}"
+        return f"No known vulnerabilities in {scanned(result)}.{rest(result)}"
     lines = ["## Known vulnerabilities", ""]
     if result["commit"] and head and result["commit"] != head:
         lines += [f"The scan read commit {code_span(result['commit'][:7])}, an earlier one.", ""]
@@ -100,7 +114,7 @@ def render(result, head=""):
         lines += ["**The scan is incomplete, so more can be affected:**", "", *(f"- {code_span(shorten(cause, SUMMARY))}" for cause in result["failures"][:CAUSES]), ""]
     helped = [entry(item) for item in sorted(result["findings"], key=rank) if item["update"]]
     others = [entry(item) for item in sorted(result["findings"], key=rank) if not item["update"]]
-    tail = ["", f"Scanned {counted(result['counts'])}.{uncovered} This part only informs. It never blocks the pull request."]
+    tail = ["", f"Scanned {scanned(result)}.{rest(result)} This part only informs. It never blocks the pull request."]
     size = sum(len(line) + 1 for line in [*lines, *tail]) + 200
     omitted = result.get("omitted", 0)
     for items, before, after in (

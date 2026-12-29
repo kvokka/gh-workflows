@@ -8,10 +8,10 @@ from github_double import GitHub
 from laws_project import CONFIG, ROOT, TWO_FOLDERS, LawsProject, law
 
 ACTION = ROOT / ".github/actions/laws"
-CLEAN = {"commit": "", "findings": [], "uncovered": [], "failures": [], "counts": {"tools": 2, "actions": 1, "lockfiles": 0}}
+CLEAN = {"commit": "", "findings": [], "uncovered": [], "failures": [], "lockfiles": [], "unscanned": [], "counts": {"tools": 2, "actions": 1}}
 FINDING = {"kind": "tool", "name": "yq", "version": "4.1.0", "where": "mise.toml", "id": "CVE-2026-1", "summary": "Reads a file",
            "severity": "high", "update": True, "fixed": ""}
-LINE = "No known vulnerabilities in 2 tools, 1 action and 0 lockfiles."
+LINE = "No known vulnerabilities in 2 tools and 1 action."
 
 
 class LawsComment(LawsProject):
@@ -69,7 +69,7 @@ class LawsComment(LawsProject):
         self.assertEqual(self.github.bodies(), [])
         for name, scan, text in (
             ("finding", json.dumps(CLEAN | {"findings": [FINDING]}), "- `yq` `4.1.0` in `mise.toml`: [`CVE-2026-1`]"),
-            ("incomplete", json.dumps(CLEAN | {"failures": ["osv-scanner failed: no network"]}), "- `osv-scanner failed: no network`"),
+            ("incomplete", json.dumps(CLEAN | {"failures": ["mise audit failed: no network"]}), "- `mise audit failed: no network`"),
             ("no result", "", "The job vulnerabilities gave no result."), ("no data", "$(touch ran)", "The job vulnerabilities gave no result."),
         ):
             with self.subTest(scan=name):

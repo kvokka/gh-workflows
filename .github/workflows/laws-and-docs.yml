@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # mise and the scanners get the files of the pull request, so this job can only read. It never fails: it informs.
+  # mise and Bun get the files of the pull request, so this job can only read. It never fails: it informs.
   vulnerabilities:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest

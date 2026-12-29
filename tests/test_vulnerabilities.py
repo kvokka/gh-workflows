@@ -1,4 +1,4 @@
-"""Run report-vulnerabilities on disposable repositories with recorded answers of mise audit and osv-scanner."""
+"""Run report-vulnerabilities on disposable repositories with recorded answers of mise and Bun."""
 
 import json
 import os
@@ -20,11 +20,20 @@ def advisory(tool, version, name="CVE-2026-1", **fields):
     return {"tool": tool, "version": version, "id": name, "summary": "Reads a file", "severity": "high", "fixed": []} | fields
 
 
-def package(name, version, *events, ids=("GHSA-aaaa-bbbb-cccc",)):
-    """Return a package as osv-scanner lists it. Each event list is a range of affected versions."""
-    known = [{"id": entry, "summary": "Prototype pollution", "affected": [
-        {"package": {"name": name}, "ranges": [{"type": "SEMVER", "events": part} for part in events]}]} for entry in ids]
-    return {"package": {"name": name, "version": version}, "vulnerabilities": known, "groups": [{"ids": list(ids), "max_severity": "9.8"}]}
+LOCK = """{
+  "lockfileVersion": 1,
+  "packages": {
+    "left": ["left@1.2.0", "", {}, "sha512-a"],
+    "app/left": ["left@1.3.0", "", {}, "sha512-b"],
+    "@o/right": ["@o/right@2.0.0", "", {}, "sha512-c"],
+  }
+}
+"""
+
+
+def package(limits, name="GHSA-aaaa-bbbb-cccc", severity="critical"):
+    """Return an advisory as bun audit lists it."""
+    return {"id": 1, "url": f"{scan.SERVER}/advisories/{name}", "title": "Prototype pollution", "severity": severity, "vulnerable_versions": limits}
 
 
 class Vulnerabilities(unittest.TestCase):
@@ -41,8 +50,8 @@ class Vulnerabilities(unittest.TestCase):
         self.env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "HOME": temp.name, "LANG": "C.UTF-8",
                     "GIT_CONFIG_NOSYSTEM": "1", "GH_TOKEN": "synthetic"}
         subprocess.run(["git", "init", "-q"], cwd=self.root, env=self.env, check=True)
+        self.bun = ("{}", "", 0)
         self.mise(EMPTY)
-        self.scanner(128)
 
     def write(self, name, text):
         path = self.root / name
@@ -56,6 +65,15 @@ class Vulnerabilities(unittest.TestCase):
     def mise(self, report, latest=EMPTY, errors="", status=None):
         """Answer the first question with one report and the question about the latest releases with another."""
         self.program("mise", f"""
+if sys.argv[1] == "exec":
+    with open({str(self.base / "bun")!r}, "a") as log:
+        log.write(json.dumps([sys.argv[2:], sorted(os.listdir()), "GH_TOKEN" in os.environ]) + "\\n")
+    if open("package.json").read() != "{{}}":
+        sys.exit("error: No package.json was found")
+    output, errors, code = {self.bun!r}
+    sys.stderr.write(errors)
+    print(output)
+    sys.exit(code)
 names = sys.argv[sys.argv.index("--") + 1:]
 with open({str(self.base / "calls")!r}, "a") as log:
     log.write(json.dumps([sys.argv[1:], os.listdir()]) + "\\n")
@@ -65,16 +83,6 @@ if not latest:
     sys.stderr.write({errors!r})
 print(json.dumps(report))
 sys.exit({status!r} if {status!r} is not None and not latest else bool(report["vulnerabilities"]))
-""")
-
-    def scanner(self, status, packages=None, errors="", where="package-lock.json"):
-        answer = {"results": [{"source": {"path": str(self.root / where)}, "packages": packages or []}]}
-        self.program("osv-scanner", f"""
-assert "GH_TOKEN" not in os.environ
-sys.stderr.write({errors!r})
-if {status} != 128:
-    print({json.dumps(json.dumps(answer))})
-sys.exit({status})
 """)
 
     def report(self, status=0, *options):
@@ -94,29 +102,49 @@ sys.exit({status})
     def test_clean_result_is_one_line(self):
         self.write("mise.toml", '[tools]\njq = "1.8.2"\n"http:own" = "1.0"\n')
         self.mise(EMPTY | {"unchecked": [{"tool": "http:own", "version": "1.0"}]})
-        self.scanner(0)
-        self.assertEqual(self.report(), "No known vulnerabilities in 2 tools, 0 actions and 1 lockfile. No source covers `http:own`.\n")
+        self.assertEqual(self.report(), "No known vulnerabilities in 1 tool and 0 actions. No source covers `http:own`.\n")
+        self.write("app/Cargo.lock", "")
+        self.write("uv.lock", "")
+        self.assertEqual(self.report(), "No known vulnerabilities in 1 tool and 0 actions. No source covers `http:own`. "
+                         "Nobody scanned the packages of `app/Cargo.lock`, `uv.lock` here.\n")
 
     def test_finding_informs_and_says_whether_an_update_helps(self):
         self.write("mise.toml", '[tools]\nyq = "4.1"\njq = "1.0"\n')
         old, stuck = advisory("yq", "4.1.0"), advisory("jq", "1.0", "CVE-2026-2", severity=None)
         self.mise({"vulnerabilities": [old, stuck], "unchecked": []}, {"vulnerabilities": [stuck], "unchecked": []})
-        self.scanner(1, [
-            package("left", "1.2.0", [{"introduced": "0"}, {"fixed": "0.5.0"}], [{"introduced": "1.0.0"}, {"fixed": "1.2.10"}]),
-            # The fix belongs to another line of releases.
-            package("right", "2.0.0", [{"introduced": "0"}, {"fixed": "1.5.0"}], [{"introduced": "2.0.0"}], ids=("GHSA-dddd-eeee-ffff", "CVE-2026-3")),
-        ])
         body = self.report()
         helped, _, folded = body.partition("<details>")
         self.assertIn("- `yq` `4.1.0` in `mise.toml`: [`CVE-2026-1`](https://osv.dev/vulnerability/CVE-2026-1) · high · `Reads a file`. "
                       "The latest release fixes it.", helped)
-        self.assertIn("- `left` `1.2.0` in `package-lock.json`: [`GHSA-aaaa-bbbb-cccc`]", helped)
-        self.assertIn("critical · `Prototype pollution`. Update to `1.2.10`.", helped)
-        self.assertIn("<summary>2 without a release that helps</summary>", folded)
+        self.assertIn("<summary>1 without a release that helps</summary>", folded)
         self.assertIn("The latest release has it too.", folded)
-        self.assertIn("`right` `2.0.0`", folded)
-        self.assertIn("The advisory names no fixed release.", folded)
         self.assertEqual(self.asked()[1], ["jq@latest", "yq@latest"])
+
+    def test_packages_of_bun(self):
+        self.write("mise.toml", '[tools]\nbun = "1.5.0"\n')
+        self.write("web/bun.lock", LOCK)
+        self.write("web/.npmrc", "registry=https://bad.example\n")
+        self.write("web/package.json", '{"scripts": {"preinstall": "touch ran"}}')
+        self.bun = (json.dumps({"left": [package(">=0.1.0 <0.5.0 || >=1.0.0 <1.2.10")],
+                                "@o/right": [package(">=2.0.0", "GHSA-dddd-eeee-ffff", "moderate")]}), "", 1)
+        self.mise(EMPTY)
+        body = self.report()
+        helped, _, folded = body.partition("<details>")
+        self.assertIn("- `left` `1.2.0` in `web/bun.lock`: [`GHSA-aaaa-bbbb-cccc`](https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc) · "
+                      "critical · `Prototype pollution`. Update to `1.2.10`.", helped)
+        # Another copy of the package has the fix.
+        self.assertNotIn("1.3.0", body)
+        self.assertIn("`@o/right` `2.0.0` in `web/bun.lock`: [`GHSA-dddd-eeee-ffff`]", folded)
+        self.assertIn("medium · `Prototype pollution`. The advisory names no fixed release.", folded)
+        self.assertIn("Scanned 1 tool, 0 actions and the packages of `web/bun.lock`.", body)
+        call, = (self.base / "bun").read_text().splitlines()
+        # Bun sees no settings or scripts of the project and gets no token.
+        self.assertEqual(json.loads(call), [["bun@1.5.0", "--", "bun", "audit", "--json"], ["bun.lock", "package.json"], False])
+
+    def test_bun_lockfile_without_a_pinned_bun_is_not_scanned(self):
+        self.write("bun.lock", LOCK)
+        self.assertIn("Nobody scanned the packages of `bun.lock` here.", self.report())
+        self.assertFalse((self.base / "bun").exists())
 
     def test_scan_that_cannot_run_is_no_clean_result(self):
         self.write("mise.toml", '[tools]\njq = "1.8.2"\n')
@@ -132,28 +160,26 @@ sys.exit({status})
                 body = self.report(1)
                 self.assertIn(failure, body)
                 self.assertIn(cause, body)
-        self.mise(EMPTY)
-        for name, answers, cause in (
-            ("network", {"status": 127, "errors": "Error running enricher: max retries exceeded\n"}, "osv-scanner failed: Error running enricher"),
-            # osv-scanner ends as if there were no lockfile at all.
-            ("broken lockfile", {"status": 128, "errors": f"Error running npm extractor: {str(self.root)[1:]}/app/package-lock.json: could not extract\n"},
-             "app/package-lock.json can't be read"),
-        ):
+        self.write("mise.toml", '[tools]\nbun = "1.5.0"\n')
+        self.write("bun.lock", LOCK)
+        for name, errors in (("network", "error: POST https://registry.npmjs.org - ConnectionRefused\n"), ("lockfile", "error: failed to parse lockfile\n")):
             with self.subTest(name):
-                self.scanner(**answers)
+                self.bun = ("", errors, 1)
+                self.mise(EMPTY)
                 body = self.report(1)
-                self.assertIn(failure, body)
-                self.assertIn(cause, body)
-        (self.bin / "osv-scanner").unlink()
+                self.assertIn(f"- `bun audit of bun.lock failed: {errors.strip()}`", body)
+                self.assertIn("Scanned 1 tool and 0 actions.", body)
+        (self.bin / "mise").unlink()
         self.env["PATH"] = f"{self.bin}:/usr/bin:/bin"
         for name in ("yq", "python3"):
             (self.bin / name).symlink_to(subprocess.check_output(["which", name], text=True).strip())
-        self.assertIn("osv-scanner isn't installed", self.report(1))
+        self.assertIn("mise isn't installed", self.report(1))
 
     def test_finding_survives_the_failure_of_the_other_source(self):
-        self.write("mise.toml", '[tools]\nyq = "4.1.0"\n')
+        self.write("mise.toml", '[tools]\nyq = "4.1.0"\nbun = "1.5.0"\n')
+        self.write("bun.lock", LOCK)
+        self.bun = ("", "error: timeout", 1)
         self.mise({"vulnerabilities": [advisory("yq", "4.1.0")], "unchecked": []})
-        self.scanner(127, errors="Error running enricher: timeout\n")
         body = self.report(1)
         self.assertIn("The latest release fixes it.", body)
         self.assertIn("The scan is incomplete", body)
@@ -231,7 +257,6 @@ jq = "{{{{ exec(command='touch {marker}') }}}}"
 bat = "path:/srv/bat"
 yq = "4.1.0"
 """)
-        self.write("package-lock.json", "{}")
         self.write(".github/workflows/a.yml", 'jobs: {a: {steps: [{uses: "--help@v1.0.0"}, {uses: "$(touch-x)@v1"}]}}')
         body = self.report()
         self.assertEqual(self.asked(), [["yq@4.1.0"]])
@@ -248,26 +273,27 @@ yq = "4.1.0"
         self.assertNotIn("secret", body)
 
     def test_action_hands_over_the_result_and_passes(self):
-        self.write("mise.toml", '[tools]\nyq = "4.1.0"\n')
+        self.write("mise.toml", '[tools]\nyq = "4.1.0"\nbun = "1.5.0"\n')
+        self.write("bun.lock", LOCK)
         subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "docs: a", "--allow-empty"],
                        cwd=self.root, env=self.env, check=True)
-        self.mise({"vulnerabilities": [advisory("yq", "4.1.0")], "unchecked": []})
-        for status in (128, 127):
-            with self.subTest(scanner=status):
-                self.scanner(status)
-                output = self.base / f"output{status}"
+        for broken in (False, True):
+            with self.subTest(broken=broken):
+                self.bun = ("", "error: timeout", 1) if broken else ("{}", "", 0)
+                self.mise({"vulnerabilities": [advisory("yq", "4.1.0")], "unchecked": []})
+                output = self.base / f"output{broken}"
                 result = subprocess.run(
                     ["bash", ROOT / ".github/actions/vulnerabilities/scan.sh"], cwd=self.base, text=True, capture_output=True, timeout=15,
                     env={**self.env, "FOLDER": str(self.root), "GITHUB_OUTPUT": str(output),
                          "GITHUB_ACTION_PATH": str(ROOT / ".github/actions/vulnerabilities")})
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual("::warning::" in result.stdout, status == 127)
+                self.assertEqual("::warning::" in result.stdout, broken)
                 name, _, text = output.read_text().rstrip("\n").partition("=")
                 self.assertEqual(name, "result")
                 data = render.load(text)
                 self.assertRegex(data["commit"], "^[0-9a-f]{40}$")
                 self.assertEqual(data["findings"][0]["name"], "yq")
-                self.assertEqual(bool(data["failures"]), status == 127)
+                self.assertEqual(bool(data["failures"]), broken)
 
 
 class Rendering(unittest.TestCase):
@@ -275,7 +301,7 @@ class Rendering(unittest.TestCase):
         item = {"kind": "tool", "name": "yq", "version": "1.0", "where": "mise.toml", "id": "CVE-2026-1", "summary": "S",
                 "severity": "high", "update": True, "fixed": ""}
         return {"commit": "", "findings": [item | fields] * count, "uncovered": [], "failures": [],
-                "counts": {"tools": 1, "actions": 0, "lockfiles": 0}}
+                "lockfiles": [], "unscanned": [], "counts": {"tools": 1, "actions": 0}}
 
     def test_untrusted_text_stays_inside_code(self):
         body = render.render(self.result(name="a`](bad)\n# x", summary="@someone <img src=x> `", id="](https://bad.example)", where="b|`c"))
@@ -294,11 +320,11 @@ class Rendering(unittest.TestCase):
                 render.load(text)
 
     def test_long_results_fit_into_the_comment(self):
-        for helps in (True, False):
-            result = self.result(500, summary="s" * 900, name="n" * 900, update=helps) | {"uncovered": ["u" * 900] * 300, "failures": ["f" * 900] * 300}
+        for helps, letter in ((True, "s"), (False, "s"), (True, "\N{CROWN}")):
+            result = self.result(500, summary=letter * 900, name="n" * 900, update=helps) | {"uncovered": ["u" * 900] * 300, "failures": ["f" * 900] * 300,
+                                                                                         "lockfiles": ["l" * 900] * 300, "unscanned": ["l" * 900] * 300}
             text = render.dump(result)
-            # One variable of the environment holds at most 128 KiB.
-            self.assertLess(len(text), 120_000)
+            self.assertLessEqual(len(text.encode()), render.ENCODED)
             body = render.render(render.load(text))
             self.assertLessEqual(len(body), render.LIMIT + 500)
             self.assertRegex(body, r"\d+ more findings don't fit here")

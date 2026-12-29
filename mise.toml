@@ -11,8 +11,6 @@ ruff = "0.17.8"
 # check-docs runs these two.
 vale = "3.33.2"
 lychee = "0.24.2"
-# report-vulnerabilities runs it for the packages.
-osv-scanner = "2.8.1"
 
 [task_config]
 includes = ["tasks.toml"]

@@ -71,7 +71,7 @@ class Workflows(unittest.TestCase):
                 # Without this directory, the action would read mise.toml from the workspace of the caller.
                 self.assertEqual(setup["with"]["working_directory"], "${{ github.action_path }}/../../..")
                 tools = re.fullmatch(r'mise -C "\$GITHUB_ACTION_PATH/\.\./\.\./\.\." exec (.+) -- (?:python3|bash) .+', report["run"])
-                self.assertLessEqual({"python", "yq", "osv-scanner"} if name == "vulnerabilities" else {"python", "gh"}, set(tools[1].split()))
+                self.assertLessEqual({"python", "yq"} if name == "vulnerabilities" else {"python", "gh"}, set(tools[1].split()))
                 self.assertLessEqual(set(tools[1].split()), pinned.keys())
                 self.assertEqual(report["env"]["MISE_LOCKED"], "1")
 

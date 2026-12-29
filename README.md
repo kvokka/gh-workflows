@@ -131,7 +131,7 @@ One line in `mise.toml` installs the commands from a commit of this repository:
 | `check-changelog` | Checks the layout of the changelog and its archives | |
 | `check-docs` | Checks prose with Vale and links with Lychee | Vale, Lychee |
 | `report-laws` | Prints what a branch changes in laws, owner decisions and documents | The program `yq` |
-| `report-vulnerabilities` | Prints the known vulnerabilities of tools, actions and packages | `osv-scanner`, `yq` |
+| `report-vulnerabilities` | Prints the known vulnerabilities of tools, actions and packages | `yq` |
 
 Each prints its findings and exits with 1 on a violation or an error, and with 0 otherwise. A report has no violations. They need Python 3.15, which the [global hooks](#git-hooks) bring along. `--help` lists the options of the last
 three.
@@ -190,18 +190,17 @@ It never looks for laws or presets outside the repository. A project without law
 
 ### Known vulnerabilities
 
-`report-vulnerabilities` looks up what the repository pins in the
-[Open Source Vulnerabilities database](https://osv.dev):
+`report-vulnerabilities` looks up what the repository pins, with programs that the project already has:
 
-- **Tools** in each configuration of mise, also in a folder such as `home/dot-config/mise`. A `mise.lock` beside it gives
+- **Tools**, by `mise audit`, in each configuration of mise, also in a folder such as `home/dot-config/mise`. A `mise.lock` beside it gives
   the installed version of a short one.
-- **Actions** in the workflows and in each `action.yml`. A commit hash needs its release in the comment, as in
+- **Actions**, by `mise audit` too, in the workflows and in each `action.yml`. A commit hash needs its release in the comment, as in
   `# v7.0.1`.
-- **Packages** in the lockfiles that [osv-scanner](https://google.github.io/osv-scanner/) knows, such as `bun.lock`,
-  `package-lock.json`, `Cargo.lock` and `uv.lock`.
+- **Packages** in `bun.lock`, by `bun audit` of the version that the project pins in a configuration of mise. The report
+  lists every other lockfile as not scanned. [Renovate](#renovate-preset) looks up the direct packages there.
 
-It reads these files as data. It never loads the configuration of the project or starts a package manager in it. Tools
-that a machine has from elsewhere don't count.
+It reads these files as data. It never loads the configuration of the project. Bun gets a copy of the lockfile and nothing
+else. Tools that a machine has from elsewhere don't count.
 
 For each finding the report says whether an update helps, and folds the ones without a fix. It lists what no source
 covers. If a file or a source gave no answer, it calls the scan incomplete and the command exits with 1. With findings

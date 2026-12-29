@@ -52,6 +52,7 @@ def vulnerabilities():
         return findings.load(os.environ["VULNERABILITIES"])
     except ValueError:
         return {"commit": "", "findings": [], "uncovered": [], "counts": dict.fromkeys(findings.KINDS, 0),
+                "lockfiles": [], "unscanned": [],
                 "failures": ["The job vulnerabilities gave no result. Its log has the cause"]}
 
 

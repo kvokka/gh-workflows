@@ -27,4 +27,4 @@ runs:
         MISE_GITHUB_TOKEN: ${{ github.token }}
         MISE_LOCKED: '1'
         FOLDER: ${{ github.workspace }}/${{ inputs.folder }}
-      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python yq osv-scanner -- bash "$GITHUB_ACTION_PATH/scan.sh"
+      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python yq -- bash "$GITHUB_ACTION_PATH/scan.sh"

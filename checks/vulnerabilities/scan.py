@@ -1,6 +1,7 @@
 """Ask the sources of advisories. An answer that lacks something counts as a failure, never as a clean result."""
 
 import json
+import operator
 import os
 import re
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 import processes
-from vulnerabilities.inventory import collect
+from vulnerabilities.inventory import BUN, collect
 
 SERVER = "https://github.com"
 # Seconds for one program, with its own retries.
@@ -16,14 +17,15 @@ TIMEOUT = 90
 UNRESOLVED = re.compile(r"the version did not resolve: (.+)")
 # mise ends the whole audit at a tool that exists on another system alone.
 ELSEWHERE = re.compile(r"no version of (\S+) is configured")
-LEVELS = ((9, "critical"), (7, "high"), (4, "medium"), (0, "low"))
+# The words of npm advisories in those of the other sources.
+SEVERITIES = {"critical": "critical", "high": "high", "moderate": "medium", "low": "low"}
 
 
-def program(*command, cwd, codes):
+def program(*command, cwd, codes, token=True):
     """Return the result, or raise with the last words of the program."""
     # The settings of the caller for mise don't belong to the scan.
     env = {key: value for key, value in os.environ.items() if key not in ("MISE_ENV", "MISE_LOCKED")} | {"GIT_TERMINAL_PROMPT": "0"}
-    if command[0] != "mise":
+    if not token:
         for name in ("GH_TOKEN", "GITHUB_TOKEN", "MISE_GITHUB_TOKEN"):
             env.pop(name, None)
     try:
@@ -85,7 +87,7 @@ def release(action):
     """Return the tag of the highest release of an action, or nothing if GitHub doesn't tell."""
     address = f"{SERVER}/{action.removeprefix('github:')}"
     try:
-        answer = program("git", "ls-remote", "--tags", "--refs", address, cwd=None, codes=(0,))
+        answer = program("git", "ls-remote", "--tags", "--refs", address, cwd=None, codes=(0,), token=False)
     except RuntimeError:
         return ""
     tags = re.findall(r"(?m)refs/tags/(v?\d+\.\d+\.\d+)$", answer.stdout)
@@ -96,14 +98,17 @@ def tools(found, result):
     places = found.tools | found.actions
     report, missing = advisories(sorted(places))
     result["failures"] += [f"{name} has no such version" for name in missing]
+    unknown = {f"{item['tool']}@{item['version']}" for item in report["unchecked"]} | {item["tool"] for item in report["unchecked"]}
+    for kind, pins in (("tools", found.tools), ("actions", found.actions)):
+        result["counts"][kind] = sum(not unknown.intersection((pin, pin.rpartition("@")[0])) and pin not in missing for pin in pins)
     result["uncovered"] |= {item["tool"].removeprefix("github:") if f"{item['tool']}@{item['version']}" in found.actions
                             else item["tool"] for item in report["unchecked"]}
     affected = sorted({item["tool"] for item in report["vulnerabilities"]})
     actions = {pin.rpartition("@")[0] for pin in found.actions}
     # mise finds the latest release of a tool, but not of an action.
     newest = {name: release(name) if name in actions else "latest" for name in affected}
-    latest, missing = advisories([f"{name}@{version}" for name, version in newest.items() if version])
-    unknown = {name for name, version in newest.items() if not version or f"{name}@{version}" in missing}
+    latest, absent = advisories([f"{name}@{version}" for name, version in newest.items() if version])
+    unknown = {name for name, version in newest.items() if not version or f"{name}@{version}" in absent}
     still = {(item["tool"], item["id"]) for item in latest["vulnerabilities"]}
     for item in report["vulnerabilities"]:
         name = item["tool"]
@@ -119,44 +124,38 @@ def order(version):
     return tuple(map(int, re.findall(r"\d+", version)))
 
 
-def fixes(package, vulnerability):
-    """Return the versions that end a range of affected versions around the installed one."""
-    installed = order(package["version"])
-    for affected in vulnerability.get("affected", []):
-        if affected.get("package", {}).get("name") != package["name"]:
-            continue
-        for part in affected.get("ranges", []):
-            start = None
-            for event in part.get("events", []):
-                start = event.get("introduced", start)
-                if part.get("type") != "GIT" and "fixed" in event and order(start or "0") <= installed < order(event["fixed"]):
-                    yield event["fixed"]
+def within(version, limits):
+    """Return whether a version meets every comparison in a text such as ">=1.0.0 <1.2.6"."""
+    tests = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "=": operator.eq, "": operator.eq}
+    return all(tests[sign](order(version), order(limit)) for sign, limit in re.findall(r"([<>]?=?)\s*v?(\d[\w.+-]*)", limits))
 
 
-def packages(root, result):
-    # Exit code 1 means findings and 128 no lockfile. A lockfile it can't parse shows up in the messages alone.
-    answer = program("osv-scanner", "scan", "source", "--recursive", "--format=json", "--all-packages", "--no-call-analysis=all", ".",
-                     cwd=root, codes=(0, 1, 128))
-    for line in answer.stderr.splitlines():
-        if line.startswith("Error running"):
-            path = re.search(r"extractor: (.+?): could not", line)
-            name = os.path.relpath(f"/{path[1].lstrip('/')}", Path(root).resolve()) if path else "a lockfile"
-            result["failures"].append(f"{name} can't be read")
-    if answer.returncode == 128:
-        return
-    for source in json.loads(answer.stdout)["results"]:
-        result["counts"]["lockfiles"] += 1
-        where = os.path.relpath(source["source"]["path"], Path(root).resolve())
-        for item in source["packages"]:
-            known = {entry["id"]: entry for entry in item.get("vulnerabilities", [])}
-            for group in item.get("groups", []):
-                entry = known[group["ids"][0]]
-                fixed = sorted({version for name in group["ids"] for version in fixes(item["package"], known[name])}, key=order)
-                score = float(group.get("max_severity") or 0)
+def packages(root, name, bun, result):
+    """Ask Bun about a copy of its lockfile, so that no setting or script of the project applies."""
+    text = (Path(root) / name).read_text()
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / BUN).write_text(text)
+        # Bun refuses to start without this file, and reads the packages from the lockfile.
+        (Path(folder) / "package.json").write_text("{}")
+        answer = program("mise", "exec", bun, "--", "bun", "audit", "--json", cwd=folder, codes=(0, 1), token=False)
+    try:
+        report = json.loads(answer.stdout)
+    except ValueError:
+        cause = next((line for line in answer.stderr.splitlines() if "error" in line.lower()), "it gave no report")
+        raise RuntimeError(f"bun audit of {name} failed: {cause}") from None
+    result["lockfiles"].append(name)
+    for package, entries in report.items():
+        installed = sorted(set(re.findall(rf'"{re.escape(package)}@(\d[^"]*)"', text)), key=order)
+        for entry in entries:
+            for version in installed or [""]:
+                limits = next((part for part in entry["vulnerable_versions"].split("||") if version and within(version, part)), None)
+                if version and limits is None:
+                    continue
+                end = re.search(r"<\s*(\d[\w.+-]*)", limits or "")
                 result["findings"].append({
-                    "kind": "package", "name": item["package"]["name"], "version": item["package"]["version"], "where": where, "id": entry["id"],
-                    "summary": entry.get("summary") or "", "update": bool(fixed), "fixed": fixed[0] if fixed else "",
-                    "severity": next(level for least, level in LEVELS if score >= least) if score else "",
+                    "kind": "package", "name": package, "version": version, "where": name, "id": entry["url"].rpartition("/")[2],
+                    "summary": entry["title"], "severity": SEVERITIES.get(entry["severity"], ""),
+                    "update": bool(end), "fixed": end[1] if end else "",
                 })
 
 
@@ -164,12 +163,18 @@ def scan(root):
     found = collect(root)
     result = {
         "commit": "", "findings": [], "uncovered": set(found.uncovered), "failures": list(found.failures),
-        "counts": {"tools": len(found.tools), "actions": len(found.actions), "lockfiles": 0},
+        "counts": {"tools": 0, "actions": 0}, "lockfiles": [], "unscanned": found.unscanned,
     }
-    for source in (lambda: tools(found, result), lambda: packages(root, result)):
+    sources = [lambda: tools(found, result)]
+    bun = max((pin for pin in found.tools if pin.startswith("bun@")), key=order, default=None)
+    for name in found.bun:
+        if bun:
+            sources.append(lambda name=name: packages(root, name, bun, result))
+        else:
+            result["unscanned"].append(name)
+    for source in sources:
         try:
             source()
-        except (KeyError, RuntimeError, TypeError, ValueError) as error:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as error:
             result["failures"].append(str(error) if isinstance(error, RuntimeError) else "an answer has an unknown format")
-    result["uncovered"] = sorted(result["uncovered"])
-    return result
+    return result | {"uncovered": sorted(result["uncovered"]), "unscanned": sorted(result["unscanned"])}
