@@ -226,7 +226,7 @@ class EnvironmentReport(unittest.TestCase):
         self.serve("", '[env]\nTOKEN = "private"', pulls={"3": pr}, files={"3": changed}, mergeBases={"old...head": "base"})
         with tempfile.TemporaryDirectory() as directory:
             event = Path(directory) / "event.json"
-            event.write_text(json.dumps({"pull_request": pr}))
+            event.write_text(json.dumps({"pull_request": pr | {"user": {"login": "someone"}, "head": {"sha": "head", "repo": {"full_name": "o/project"}}}}))
             with patch.dict(os.environ, GITHUB_EVENT_PATH=str(event)):
                 pull_request.update(environment.SIGNATURE, environment.render)
                 self.assertIn("GET contents/mise.toml?ref=base", self.github.calls())

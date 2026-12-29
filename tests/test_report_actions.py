@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[1]
-PULL = {"number": 3, "state": "closed", "head": {"sha": "head"}, "base": {"sha": "base"},
+PULL = {"number": 3, "state": "closed", "head": {"sha": "head", "repo": {"full_name": "o/project"}}, "user": {"login": "someone"}, "base": {"sha": "base"},
         "html_url": "https://example.org/o/project/pull/3"}
 
 

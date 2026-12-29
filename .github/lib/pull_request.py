@@ -18,24 +18,47 @@ def changed_files(number):
     return api(f"pulls/{number}/files?per_page=100", pages=True)
 
 
+def can_comment(pull):
+    """GitHub gives a run for a fork or for Dependabot a token that only reads."""
+    source = pull["head"]["repo"]
+    return bool(source) and source["full_name"] == os.environ["GITHUB_REPOSITORY"] and pull["user"]["login"] != "dependabot[bot]"
+
+
+def summarize(number, render):
+    """Show the report on the page of the run when it can't be a comment."""
+    body = render(number, *revisions(number)) or "Nothing to report."
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+        summary.write(body + "\n")
+    print("::notice::This run can't comment on the pull request. The report is in the summary of the run.")
+
+
 def update(signature, render):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    if not can_comment(event["pull_request"]):
+        summarize(event["pull_request"]["number"], render)
+        return
     # A later push starts no new run, so this one starts again on the new commit.
     while not refresh(event["pull_request"]["number"], signature, render):
         pass
 
 
-def refresh(number, signature, render):
+def revisions(number):
+    """Return the merge base, the head and the address of the pull request as they are now."""
     pr = api(f"pulls/{number}")
     head = pr["head"]["sha"]
     base = api(f"compare/{pr['base']['sha']}...{head}?per_page=1")["merge_base_commit"][
         "sha"
     ]
-    body = render(number, base, head, pr["html_url"])
+    return base, head, pr["html_url"]
+
+
+def refresh(number, signature, render):
+    base, head, url = revisions(number)
+    body = render(number, base, head, url)
     if body and len(body) > COMMENT_LIMIT:
         body = (
             body[:COMMENT_LIMIT].rsplit("\n", 1)[0]
-            + f"\n\n[See the remaining changes]({pr['html_url']}/files)"
+            + f"\n\n[See the remaining changes]({url}/files)"
         )
     return publish(number, head, signature, body)
 

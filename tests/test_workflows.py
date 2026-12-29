@@ -49,7 +49,7 @@ class Workflows(unittest.TestCase):
     def test_new_run_cancels_the_superseded_check(self):
         checked = 0
         for name, data in self.files.items():
-            if not {"pull_request", "pull_request_target"} & set(data.get("on", {})):
+            if "pull_request" not in data.get("on", {}):
                 continue
             checked += 1
             called = [job.get("uses") for job in data["jobs"].values()]
@@ -87,8 +87,6 @@ class Workflows(unittest.TestCase):
 
     def test_writing_job_never_checks_out_the_pull_request(self):
         jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]
-        self.assertIn("github.event_name == 'pull_request_target'", jobs["report"]["if"])
-        self.assertIn("github.event_name == 'pull_request'", jobs["documentation"]["if"])
         self.assertNotIn("write", jobs["documentation"]["permissions"].values())
         checkout, action = jobs["report"]["steps"]
         self.assertEqual(checkout["with"]["repository"], "${{ fromJSON(toJSON(job)).workflow_repository }}")
@@ -110,6 +108,11 @@ class Workflows(unittest.TestCase):
         here = (GITHUB / "workflows/laws-and-docs-here.yml").read_text().partition("\non:")[2]
         self.assertIn(here.replace("./.github/", "kvokka/gh-workflows/.github/").replace("docs.yml", "docs.yml@REVISION"),
                       "\n".join(examples))
+
+    def test_nothing_uses_the_event_that_public_repositories_block(self):
+        for path in (*FILES, GITHUB.parent / "README.md"):
+            with self.subTest(file=path.name):
+                self.assertNotIn("pull_request_target", path.read_text())
 
     def test_no_workflow_needs_a_secret(self):
         for path in FILES:
