@@ -6,7 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/lib"))
+for path in (".github/lib", "checks"):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / path))
 import github_api
 import pull_request
 from github_double import GitHub, comment

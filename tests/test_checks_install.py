@@ -11,7 +11,7 @@ from threading import Thread
 from checks_project import CROWN, ROOT, Project
 
 REVISION = "1" * 40
-README = (ROOT / "README.md").read_text().split("## Checks for hk", 1)[1]
+README = (ROOT / "README.md").read_text().split("## Commands", 1)[1]
 TOOLS, STEPS = (re.search(rf"```{language}\n(.*?)```", README, re.DOTALL)[1] for language in ("toml", "pkl"))
 
 

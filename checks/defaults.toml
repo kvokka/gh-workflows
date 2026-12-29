@@ -2,6 +2,8 @@
 changelog = false
 decisions = ["engineering/laws/", "engineering/docs/", "docs/"]
 laws = ["engineering/laws/"]
+# A later file extends the presets of an earlier one.
+presets = ["engineering/platform-presets.toml", "engineering/presets.toml"]
 
 [sourceFiles]
 maxLines = 500

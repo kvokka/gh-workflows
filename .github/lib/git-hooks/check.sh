@@ -83,11 +83,9 @@ files_stage() {
   git update-index -q --refresh
   hooks "Files" "$FILES_SECONDS" "${arguments[@]}" --no-fail-fast
   # In check mode hk skips such a step and says nothing.
-  if plan=$(mise exec -- "${arguments[@]}" --plan --json 2> /dev/null); then
-    plan=$(jq -r '.steps[] | select(any(.reasons[]?; .kind == "no_command")) | .name' <<< "$plan")
-    if [[ -n "$plan" ]]; then
-      error "Files: these steps only fix, so nothing checked them. Give each one a check command:"$'\n'"$plan"
-    fi
+  if plan=$(mise exec -- "${arguments[@]}" --plan --json 2> /dev/null |
+      jq -r '.steps[] | select(any(.reasons[]?; .kind == "no_command")) | .name') && [[ -n "$plan" ]]; then
+    error "Files: these steps only fix, so nothing checked them. Give each one a check command:"$'\n'"$plan"
   fi
 }
 files_stage

@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from markdown_code import code_span
-from pull_request import read, update
+from pull_request import changed_files, read, update
 
 SIGNATURE = "<!-- gh-workflows:environment -->"
 # The catalog of the project's own standard variables. Most projects have none.
@@ -183,5 +183,9 @@ def report(files, base, head, url):
     return "\n".join([SIGNATURE, f"## Environment variables for {code_span(head[:7])}", *lines])
 
 
+def render(number, base, head, url):
+    return report(changed_files(number), base, head, url)
+
+
 if __name__ == "__main__":
-    update(SIGNATURE, report)
+    update(SIGNATURE, render)

@@ -1,21 +1,21 @@
-# gh-workflows
+# Reusable workflows and actions
 
-Reusable GitHub workflows and actions. Replace `REVISION` in the examples with the full hash of a commit on `main`.
+Replace `REVISION` in the examples with the full hash of a commit on `main`.
 
 | Name | What it does |
 | --- | --- |
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
-| [Checks for hk](#checks-for-hk) | Three commands for a project's own hooks: markers, file length and changelog |
-| [Engineering principles](#engineering-principles) | Checks the laws, owner decisions and documentation of a project |
-| [checks](#project-checks) | Runs the project's `check` task within its time budget |
-| [setup-checks](#project-checks) | Installs the project's mise tools and Vale packages |
-| [environment](#environment-changes) | Comments on changed variables in `mise.toml` |
-| [performance](#action-durations) | Comments on steps that became slow |
+| [Laws and documentation](#laws-and-documentation) | Checks the documentation and reports changes to laws, owner decisions and documents |
+| [Commands](#commands) | The same checks for a commit or a terminal, and three more: markers, file length and changelog |
+| [Project checks](#project-checks) | Runs the project's `check` task within its time budget |
+| [Tool setup](#project-checks) | Installs the project's mise tools and Vale packages |
+| [Environment changes](#environment-changes) | Comments on changed variables in `mise.toml` |
+| [Action durations](#action-durations) | Comments on steps that became slow |
 
 ## Git hooks
 
-The workflow runs the global [hk](https://hk.jdx.dev) hooks of [kvokka/dotfiles](https://github.com/kvokka/dotfiles)
-together with the hooks of the project. A project never copies the global ones. This is the whole workflow file:
+The workflow runs the global [hk](https://hk.jdx.dev) hooks of [the dotfiles](https://github.com/kvokka/dotfiles)
+together with the hooks of the project. A project never copies the global ones. Its whole workflow file:
 
 ```yaml
 name: Git hooks
@@ -29,13 +29,13 @@ jobs:
 
 To check pushes to the default branch as well, add `push` with that branch to `on`. Other events fail.
 
-### What the project declares
+### Project files
 
 - `hk.pkl` with its own steps alone. Put them in the top-level `steps`, so that `hk check` and a commit run the same
   ones. A step with the name of a global one replaces it. Without `hk.pkl` the global hooks run alone.
-- `mise.toml` with the tools that its own steps need and the
+- `mise.toml` with the tools that these steps need and the
   [global layer](https://github.com/kvokka/dotfiles/blob/master/home/dot-config/mise/conf.d/hooks.toml) lacks. A version
-  in the project wins over the global one.
+  in the project replaces the global one.
 
 ```pkl
 amends "hk:/Config.pkl"
@@ -57,32 +57,72 @@ before the hooks and must leave the tracked files unchanged:
 
 ### What fails the job
 
-- **Files:** the `pre-commit` hook runs in check mode on every tracked file, all of them staged. It fails on a failed
+- **Files:** the `pre-commit` hook runs in check mode on every tracked file and sees each one as staged. It fails on a failed
   step, on a changed file, and on a suggestion, warning or error in the output of a step that passed. It also fails on
   a step without a `check` command, since hk would skip it, and when no step ran.
 - **Commit messages:** the `commit-msg` hook runs on each commit that the pull request or push adds.
-- **History:** Gitleaks scans each of those commits, so it finds a secret that a later commit removes.
+- **History:** a Gitleaks run scans each of those commits, so it finds a secret that a later commit removes.
 
-All three run even if one fails. hk adds annotations and a job summary. A stage that takes too long stops the job's
-check with an error: 8 minutes for files, 1 for messages and 2 for history.
+All three run even if one fails. The job shows annotations and a summary. A stage fails when it takes too long. Files get
+eight minutes, messages one, and history two.
 
 A tool that exits with zero on a warning has to show it as `warning: text` or `file:line:column: warning: text`.
 For any other format, configure the tool to fail in the step.
 
-The hooks run without the history of the project: Git shows them a repository without commits, where every file is
-staged. Set `clean_git_env = true` on a step that needs the real one or creates its own.
+The hooks run without the history of the project. Git shows them a repository without commits and every file as staged. Set `clean_git_env = true` on a step that needs the real one or creates its own.
 
-## Checks for hk
+## Laws and documentation
 
-Three commands for the hooks of a project. They run on a commit and, through the [Git hooks](#git-hooks) workflow, on the
-whole tree in CI. One line in `mise.toml` installs all three from a commit of this repository:
+The workflow looks at the project it runs in and at nothing else. It doesn't need a secret:
+
+```yaml
+name: Laws and documentation
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  pull_request_target:
+    types: [opened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  laws-and-docs:
+    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@REVISION
+```
+
+- **`documentation`** runs on `pull_request`: [`check-docs --offline`](#commands) on the files of the pull request. The
+  project needs a `.vale.ini`, and Python, Vale and Lychee in its `mise.toml`.
+- **`report`** runs on `pull_request_target` and keeps one comment with the output of [`report-laws`](#the-report). It can
+  write comments, so it fetches the two commits into an empty repository and reads their files as data. It never checks
+  out or runs anything of the pull request.
+
+GitHub shows a skipped job for the other event of each run.
+
+## Commands
+
+One line in `mise.toml` installs the commands from a commit of this repository:
 
 ```toml
 [tools]
 "http:gh-workflows" = { version = "REVISION", url = "https://github.com/kvokka/gh-workflows/archive/{{ version }}.tar.gz", strip_components = 1, bin_path = "checks/bin" }
 ```
 
-Call the ones you need by name in `hk.pkl`:
+| Command | What it does | Needs |
+| --- | --- | --- |
+| `check-markers` | Finds markers of laws and owner decisions outside their permitted places | |
+| `check-file-lines` | Finds source files that exceed the line limit | |
+| `check-changelog` | Checks the layout of the changelog and its archives | |
+| `check-docs` | Checks prose with Vale and links with Lychee | Vale, Lychee |
+| `report-laws` | Prints what a branch changes in laws, owner decisions and documents | The program `yq` |
+
+Each prints its findings and exits with 1 on a violation or an error, and with 0 otherwise. `report-laws` has no
+violations. They need Python 3.15, which the [global hooks](#git-hooks) bring along. `--help` lists the options of the last
+two.
+
+### Hook steps
+
+Call the first three by name in `hk.pkl`. Each commit runs them on the staged files. In CI, the
+[Git hooks](#git-hooks) workflow runs them on every file:
 
 ```pkl
 amends "hk:/Config.pkl"
@@ -94,23 +134,50 @@ steps {
 }
 ```
 
-- **`check-markers`** reads every file in the Git index. The crown may mark an owner decision and the scales a law only in
-  the paths that the settings list.
+- **`check-markers`** reads every file in the Git index. The settings list the paths where the crown may mark an owner
+  decision and the scales a law.
 - **`check-file-lines`** counts the lines of the source files you pass, or of every tracked one. It leaves out generated
   and vendored files. If a formatter in the same `hk.pkl` changes a file, hk runs this check after it.
 - **`check-changelog`** checks that `CHANGELOG.md` holds the current major release and that `engineering/changelog_history`
   holds an archive for each earlier one. It passes in a project whose settings don't ask for a changelog.
 
-Each prints the file and the reason and exits with 1 on a violation, and with 0 otherwise. They need Python 3.15, which
-the global hooks bring along.
+### Documentation
 
-The settings are in `.engineering-principles.toml` in the root of the project. The checks read the staged version. Without
-the file they use [the defaults](checks/defaults.toml). Write only what differs:
+Run `check-docs` in the root of the project. It checks every file that Git doesn't ignore, or the files you name.
+`--offline` leaves out links to the web. It runs the versions of Vale and Lychee that `mise.toml` pins and reports a
+missing one. After five minutes it stops both. A timeout or an interruption keeps the findings so far.
+
+### The report
+
+`report-laws` compares the working tree with the commit where the branch left the default branch:
+
+```sh
+report-laws
+report-laws --base main --head HEAD
+```
+
+It prints the Markdown that the [workflow](#laws-and-documentation) posts as a comment. Uncommitted changes appear in the
+local output alone. The sections:
+
+- **Law sizes:** the characters of law text that each preset of this repository loads. The table compares both revisions. If a
+  preset builds on one from elsewhere, the report counts the part from here and says so.
+- **Instruction moves:** sentences that left one law or `AGENTS.md` and appear in another, with a warning if more readers
+  get them.
+- **Documentation:** links to the changed pages, grouped by the `scope` in their header.
+- **Owner decisions, laws and presets:** a diff of each changed section.
+
+It never looks for laws or presets outside the repository. A project without laws gets the list of changed pages.
+
+### Settings
+
+Put the settings in `.engineering-principles.toml` in the root of the project. The hooks read the staged version and the
+report both revisions. Without the file the commands use [the defaults](checks/defaults.toml). Write what differs:
 
 ```toml
 changelog = true
 decisions = ["docs/", "AGENTS.md#Owner decisions"]
-laws = ["engineering/laws/"]
+laws = ["engineering/laws/", "handbook/laws/"]
+presets = ["config/presets.toml", "engineering/presets.toml"]
 
 [sourceFiles]
 maxLines = 600
@@ -119,55 +186,10 @@ ignore = ["/api/clients/**"]
 ```
 
 A path in `decisions` or `laws` that ends with a slash covers the `.md` files below it except `README.md` and `AGENTS.md`.
-A heading after `#` limits the permission to that section. `ignore` takes
+A heading after `#` limits the permission to that section. `presets` lists the files that say which groups of laws a preset
+loads. A later file can extend a preset of an earlier one. `ignore` takes
 [Git ignore patterns](https://git-scm.com/docs/gitignore#_pattern_format) and adds to the defaults. Every other key
-replaces its default. Other tools can keep settings in the same file, so the checks skip a key they don't know outside
-`sourceFiles`.
-
-## Engineering principles
-
-The workflow runs the checks of the private repository kvokka/engineering-principles on a project that keeps its laws
-and documentation in the same layout. Both repositories share one set of checks, and the code of the checks stays
-private: the workflow fetches one pinned commit of it for the run.
-
-```yaml
-name: Engineering principles
-on:
-  pull_request:
-    types: [opened, ready_for_review]
-  pull_request_target:
-    types: [opened, ready_for_review]
-permissions:
-  contents: read
-  pull-requests: write
-jobs:
-  principles:
-    uses: kvokka/gh-workflows/.github/workflows/engineering-principles.yml@REVISION
-    secrets:
-      ENGINEERING_PRINCIPLES_KEY: ${{ secrets.ENGINEERING_PRINCIPLES_KEY }}
-```
-
-- **`documentation`** runs on `pull_request`. It checks the prose with Vale and the local links with Lychee. The project
-  needs a `.vale.ini`, and Python 3.15, Vale and Lychee in its `mise.toml`.
-- **`reports`** runs on `pull_request_target` and never checks out the pull request. One comment lists the changed
-  documents with the diffs of laws and owner decisions. Another compares the
-  [environment variables](.github/actions/environment/README.md) with the shared catalog and that of the project.
-
-GitHub gives a skipped job for the other event of each run. The comments and logs show the content of the project, and
-the names of the plugin's presets when its laws change.
-
-The key is a read-only deploy key of kvokka/engineering-principles. Its owner creates it once and adds the private half
-to each project:
-
-```sh
-ssh-keygen -t ed25519 -N '' -C gh-workflows -f ./principles-key
-gh repo deploy-key add ./principles-key.pub --repo kvokka/engineering-principles --title gh-workflows
-gh secret set ENGINEERING_PRINCIPLES_KEY --repo OWNER/PROJECT < ./principles-key
-rm ./principles-key ./principles-key.pub
-```
-
-Anyone who can push a branch to a project with this secret can read the private repository. Without the secret the jobs
-fail. That includes `documentation` on a pull request from a fork or from Dependabot.
+replaces its default. Other tools can keep settings in the same file. The commands skip a key they don't know outside `sourceFiles`.
 
 ## Project checks
 
@@ -199,7 +221,7 @@ jobs:
 ## Environment changes
 
 [`environment`](.github/actions/environment/README.md) keeps one comment on a pull request that changes variables in a
-`mise.toml`. It reads the pull request through the API, so the workflow never checks out its code:
+`mise.toml`. It reads the pull request through the API. The workflow never checks out its code:
 
 ```yaml
 name: Review environment variables
@@ -218,9 +240,8 @@ jobs:
       - uses: kvokka/gh-workflows/.github/actions/environment@REVISION
 ```
 
-It compares the project with the catalog in its own `standards/environment.toml`, if there is one. The
-[engineering principles](#engineering-principles) workflow includes this report and starts from the shared catalog,
-so use one of the two.
+A project can keep a catalog in its own `standards/environment.toml` for the comparison. To start from a
+shared catalog, put the file in the workspace first and name its path in `standards`.
 
 ## Action durations
 
@@ -252,11 +273,11 @@ jobs:
 
 To refresh the comment by hand, add `workflow_dispatch` with a required input `pull_request` and let `if` accept it.
 
-The reports of variables and durations install their own Python and `gh` from the [mise.toml](mise.toml) and [lockfile](mise.lock) of this
+The reports install their own programs from the [mise.toml](mise.toml) and [lockfile](mise.lock) of this
 repository. They ignore the tools of the runner and of the calling project, because they can write comments.
 
 ## Development
 
 Run `mise install`, then `mise run check`. The [checks](.github/workflows/checks.yml) of a pull request run the Git hooks
-workflow from the same commit. The commit of the dotfiles is pinned once, in
+workflow from the same commit. The pin of the dotfiles stands in
 [git-hooks.yml](.github/workflows/git-hooks.yml), and Renovate updates it.

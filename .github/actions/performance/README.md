@@ -14,6 +14,6 @@ checkout, installation, and cleanup in steps of their own.
 | Input | Default | Meaning |
 | --- | ---: | --- |
 | `history` | 5 | Number of earlier runs in the mean |
-| `increase-percent` | 10 | Smallest increase to report, in percent |
-| `increase-seconds` | 15 | Smallest increase to report, in seconds. An alert needs both |
+| `increase-percent` | 10 | Smallest increase to report, relative to the mean |
+| `increase-seconds` | 15 | Smallest increase to report, in seconds. The report requires both |
 | `max-seconds` | 600 | Report every step that takes longer |

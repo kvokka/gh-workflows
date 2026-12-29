@@ -1,0 +1,22 @@
+name: Report laws, decisions and documentation
+description: Keep one pull request comment with the changes to laws, owner decisions and documentation of the repository.
+runs:
+  using: composite
+  steps:
+    # Every tool comes from the mise.toml and lockfile of this repository. The calling project can't change them.
+    - uses: jdx/mise-action@v5.8.0
+      with:
+        working_directory: ${{ github.action_path }}/../../..
+        # The next step installs just the tools it runs, and only for itself.
+        install: false
+        cache: false
+        env: false
+        add_shims_to_path: false
+    - name: Report laws, decisions and documentation
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+        MISE_LOCKED: '1'
+        PYTHONPATH: ${{ github.action_path }}/../../lib:${{ github.action_path }}/../../../checks
+      run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python yq gh -- python3 -B "$GITHUB_ACTION_PATH/comment.py"

@@ -23,5 +23,5 @@ runs:
         MISE_GITHUB_TOKEN: ${{ github.token }}
         MISE_LOCKED: '1'
         STANDARDS: ${{ inputs.standards }}
-        PYTHONPATH: ${{ github.action_path }}/../../lib
+        PYTHONPATH: ${{ github.action_path }}/../../lib:${{ github.action_path }}/../../../checks
       run: mise -C "$GITHUB_ACTION_PATH/../../.." exec python gh -- python3 -B "$GITHUB_ACTION_PATH/environment.py"

@@ -14,6 +14,7 @@ from github_double import GitHub
 GITHUB = Path(__file__).resolve().parents[1] / ".github"
 sys.path.insert(0, str(GITHUB / "lib"))
 sys.path.insert(0, str(GITHUB / "actions/environment"))
+sys.path.insert(0, str(GITHUB.parent / "checks"))
 import environment
 import pull_request
 
@@ -227,7 +228,7 @@ class EnvironmentReport(unittest.TestCase):
             event = Path(directory) / "event.json"
             event.write_text(json.dumps({"pull_request": pr}))
             with patch.dict(os.environ, GITHUB_EVENT_PATH=str(event)):
-                pull_request.update(environment.SIGNATURE, environment.report)
+                pull_request.update(environment.SIGNATURE, environment.render)
                 self.assertIn("GET contents/mise.toml?ref=base", self.github.calls())
                 self.assertEqual(self.github.writes(), ["POST issues/3/comments"])
                 body, = self.github.bodies()
@@ -235,6 +236,6 @@ class EnvironmentReport(unittest.TestCase):
                 self.assertIn(f"[`TOKEN`]({REPO}/blob/head/mise.toml#L2)", body)
                 self.assertNotIn("private", body)
                 self.github.serve(files={"3": []})
-                pull_request.update(environment.SIGNATURE, environment.report)
+                pull_request.update(environment.SIGNATURE, environment.render)
                 self.assertEqual(self.github.writes(), ["DELETE issues/comments/1"])
                 self.assertEqual(self.github.bodies(), [])

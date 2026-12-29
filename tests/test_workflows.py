@@ -52,6 +52,10 @@ class Workflows(unittest.TestCase):
             if not {"pull_request", "pull_request_target"} & set(data.get("on", {})):
                 continue
             checked += 1
+            called = [job.get("uses") for job in data["jobs"].values()]
+            if len(called) == 1 and called[0]:
+                # A shared workflow cancels its own runs.
+                data = self.files[called[0].removeprefix("./.github/")]
             with self.subTest(file=name):
                 concurrency = data.get("concurrency", {})
                 self.assertIs(concurrency.get("cancel-in-progress"), True)
@@ -60,7 +64,7 @@ class Workflows(unittest.TestCase):
 
     def test_reports_run_their_own_pinned_tools(self):
         pinned = tomllib.loads((GITHUB.parent / "mise.toml").read_text())["tools"]
-        for name in ("environment", "performance"):
+        for name in ("environment", "laws", "performance"):
             with self.subTest(action=name):
                 setup, report = steps(self.files[f"actions/{name}/action.yml"])
                 self.assertTrue(setup["uses"].startswith("jdx/mise-action@"))
@@ -71,39 +75,46 @@ class Workflows(unittest.TestCase):
                 self.assertLessEqual(set(tools[1].split()), pinned.keys())
                 self.assertEqual(report["env"]["MISE_LOCKED"], "1")
 
-    def test_renovate_updates_the_only_pin_of_each_shared_repository(self):
-        managers = json.loads((GITHUB.parent / "renovate.json").read_text())["customManagers"]
-        for name, repository in (("git-hooks", "kvokka/dotfiles"), ("engineering-principles", "kvokka/engineering-principles")):
-            with self.subTest(workflow=name):
-                file = GITHUB / f"workflows/{name}.yml"
-                manager, = (entry for entry in managers
-                            if re.search(entry["managerFilePatterns"][0].strip("/"), str(file.relative_to(GITHUB.parent))))
-                # Renovate writes a named group without the P of Python.
-                found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), file.read_text())
-                data = self.files[f"workflows/{name}.yml"]
-                pins = {step["with"]["ref"].replace("${{ env.ENGINEERING_PRINCIPLES_SHA }}", data.get("env", {}).get("ENGINEERING_PRINCIPLES_SHA", ""))
-                        for step in steps(data) if step.get("with", {}).get("repository") == repository}
-                self.assertEqual(pins, {found["currentDigest"]})
+    def test_renovate_updates_the_only_pin_of_the_global_hooks(self):
+        manager, = json.loads((GITHUB.parent / "renovate.json").read_text())["customManagers"]
+        file = GITHUB / "workflows/git-hooks.yml"
+        self.assertRegex(str(file.relative_to(GITHUB.parent)), manager["managerFilePatterns"][0].strip("/"))
+        # Renovate writes a named group without the P of Python.
+        found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), file.read_text())
+        pins = [step["with"]["ref"] for step in steps(self.files["workflows/git-hooks.yml"])
+                if step.get("with", {}).get("repository") == "kvokka/dotfiles"]
+        self.assertEqual(pins, [found["currentDigest"]])
 
     def test_writing_job_never_checks_out_the_pull_request(self):
-        jobs = self.files["workflows/engineering-principles.yml"]["jobs"]
-        self.assertIn("github.event_name == 'pull_request_target'", jobs["reports"]["if"])
+        jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]
+        self.assertIn("github.event_name == 'pull_request_target'", jobs["report"]["if"])
         self.assertIn("github.event_name == 'pull_request'", jobs["documentation"]["if"])
         self.assertNotIn("write", jobs["documentation"]["permissions"].values())
-        for step in jobs["reports"]["steps"]:
-            if step.get("uses", "").startswith("actions/checkout@"):
-                self.assertIn(step["with"]["repository"], ("${{ fromJSON(toJSON(job)).workflow_repository }}", "kvokka/engineering-principles"))
-                self.assertIs(step["with"]["persist-credentials"], False)
+        checkout, action = jobs["report"]["steps"]
+        self.assertEqual(checkout["with"]["repository"], "${{ fromJSON(toJSON(job)).workflow_repository }}")
+        self.assertIs(checkout["with"]["persist-credentials"], False)
+        self.assertEqual(action["uses"], "./.shared/gh-workflows/.github/actions/laws")
+        self.assertFalse([step for step in steps(self.files["actions/laws/action.yml"]) if "checkout" in step.get("uses", "")])
 
-    def test_deploy_key_is_checked_without_showing_it(self):
-        key = "".join(f"-----{edge} OPENSSH PRIVATE KEY-----\n{text}" for edge, text in (("BEGIN", "synthetic\n"), ("END", "")))
-        for value, message in ((key, None), ("", "is missing"), ("synthetic", "whole private key"), (key[:50], "whole private key")):
-            with self.subTest(message=message):
-                result = subprocess.run(["bash", GITHUB / "lib/deploy-key.sh"], env={"PATH": "/usr/bin:/bin", "KEY": value},
-                                        text=True, capture_output=True, timeout=5)
-                self.assertEqual(result.returncode, 1 if message else 0)
-                self.assertNotIn("synthetic", result.stdout + result.stderr)
-                self.assertIn(message or "", result.stdout)
+    def test_examples_of_the_readme_call_what_exists(self):
+        examples = re.findall(r"```yaml\n(name: .*?)```", (GITHUB.parent / "README.md").read_text(), re.DOTALL)
+        self.assertGreater(len(examples), 3)
+        for example in examples:
+            data = json.loads(subprocess.run(["yq", "-o=json", "."], input=example, text=True, capture_output=True, check=True).stdout)
+            calls = [job.get("uses") for job in data["jobs"].values()] + [step["uses"] for step in steps(data)]
+            for uses in filter(lambda uses: uses and uses.startswith("kvokka/"), calls):
+                with self.subTest(uses=uses):
+                    path, _, revision = uses.removeprefix("kvokka/gh-workflows/.github/").partition("@")
+                    self.assertEqual(revision, "REVISION")
+                    self.assertIn(path if path.endswith(".yml") else f"{path}/action.yml", self.files)
+        here = (GITHUB / "workflows/laws-and-docs-here.yml").read_text().partition("\non:")[2]
+        self.assertIn(here.replace("./.github/", "kvokka/gh-workflows/.github/").replace("docs.yml", "docs.yml@REVISION"),
+                      "\n".join(examples))
+
+    def test_no_workflow_needs_a_secret(self):
+        for path in FILES:
+            with self.subTest(file=path.name):
+                self.assertNotIn("secrets.", path.read_text())
 
     def test_cache_keys_follow_content_and_tool_versions(self):
         checked = 0

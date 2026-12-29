@@ -1,0 +1,103 @@
+"""Run the comment of the pull request as the action does, against a local server and a double of the gh program."""
+
+import json
+import os
+import subprocess
+
+from github_double import GitHub
+from laws_project import CONFIG, ROOT, TWO_FOLDERS, LawsProject, law
+
+ACTION = ROOT / ".github/actions/laws"
+
+
+class LawsComment(LawsProject):
+    def setUp(self):
+        super().setUp()
+        self.github = GitHub(self)
+        self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        # The action asks the server for the commits. Git finds the repository of the test at that address.
+        (self.home / "server.gitconfig").write_text(f'[url "file://{self.root}"]\ninsteadOf = https://example.org/o/project\n')
+
+    def publish(self, status=0, **env):
+        step = json.loads(subprocess.check_output(["yq", "-o=json", ".runs.steps[-1]", ACTION / "action.yml"]))
+        values = {"github.action_path": str(ACTION), "github.token": "synthetic"}
+        for key, text in step["env"].items():
+            for expression, value in values.items():
+                text = text.replace(f"${{{{ {expression} }}}}", value)
+            env.setdefault(key, text)
+        event = self.home / "event.json"
+        event.write_text(json.dumps({"pull_request": {"number": 3}}))
+        result = subprocess.run(
+            ["python3", "-B", ACTION / "comment.py"], cwd=self.home, text=True, capture_output=True, timeout=15,
+            env={**self.env, "PATH": os.environ["PATH"], "GITHUB_SERVER_URL": "https://example.org", "GITHUB_REPOSITORY": "o/project",
+                 "GITHUB_EVENT_PATH": str(event), "GIT_CONFIG_GLOBAL": str(self.home / "server.gitconfig"), **env})
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertNotIn("synthetic", result.stdout + result.stderr)
+        return result.stderr
+
+    def pull(self, base, head):
+        self.github.serve(pulls={"3": {"number": 3, "head": {"sha": head}, "base": {"sha": base}, "html_url": "url"}},
+                          mergeBases={f"{base}...{head}": base})
+
+    def test_comment_has_the_content_of_the_local_command(self):
+        before = {"engineering/laws/a.md": law("Close the gate.", "house"), "docs/a.md": "# A"}
+        for name, extra in {"one folder": {}, "two folders": {CONFIG: TWO_FOLDERS, "laws/b.md": law("Water it.", "house", "shared")},
+                            "presets": {"engineering/presets.toml": '[guard]\nrequired = ["house"]\n'}}.items():
+            with self.subTest(repository=name):
+                base = self.commit(before | extra)
+                head = self.commit({key: text.replace("gate", "door").replace("Water", "Feed") for key, text in (before | extra).items()} | {"docs/b.md": "# B"})
+                self.github.serve(comments=[])
+                self.pull(base, head)
+                self.publish()
+                comment, = self.github.bodies()
+                local = self.run_report("--base", base)
+                self.assertIn("### Law sizes", local)
+                self.assertEqual(comment, "<!-- gh-workflows:laws -->\n" + local.rstrip("\n"))
+
+    def test_comment_goes_when_nothing_is_left_to_report(self):
+        base = self.commit({"app.py": "old"})
+        head = self.commit({"app.py": "old", "docs/a.md": "# A"})
+        self.pull(base, head)
+        self.publish()
+        self.assertEqual(len(self.github.bodies()), 1)
+        self.pull(base, self.commit({"app.py": "new"}))
+        self.publish()
+        self.assertEqual(self.github.bodies(), [])
+
+    def test_pull_request_is_data(self):
+        """A pull request with every file that a tool would run by itself."""
+        marker = self.home / "ran"
+        run = f"touch {marker}"
+        base = self.commit({"app.py": "old"})
+        head = self.commit({
+            "docs/a.md": "# A", "mise.toml": f'[env]\nX = "{{{{ exec(command=\'{run}\') }}}}"\n', "hk.pkl": "broken",
+            "sitecustomize.py": f"import os; os.system({run!r})", "json.py": "raise SystemExit('wrong module')",
+            ".gitattributes": "*.md filter=evil diff=evil\n", ".githooks/post-checkout": f"#!/bin/sh\n{run}\n",
+        })
+        self.pull(base, head)
+        self.publish()
+        self.assertIn("docs/a.md", self.github.bodies()[0])
+        self.assertFalse(marker.exists())
+        self.assertFalse((self.home / "docs").exists())
+
+    def test_token_reaches_only_the_programs_that_need_it(self):
+        base, head = self.commit({"app.py": ""}), self.commit({"docs/a.md": "---\ntitle: A\n---\n"})
+        self.pull(base, head)
+        folder = self.home / "bin"
+        folder.mkdir()
+        log = self.home / "seen"
+        for name in ("git", "yq"):
+            real = subprocess.check_output(["which", name], text=True).strip()
+            (folder / name).write_text(f'#!/bin/sh\nenv | grep -qi -e synthetic -e AUTHORIZATION && echo "{name} $*" >> {log}\nexec {real} "$@"\n')
+            (folder / name).chmod(0o755)
+        self.publish(PATH=f"{folder}{os.pathsep}{os.environ['PATH']}", MISE_GITHUB_TOKEN="")
+        seen = log.read_text().splitlines()
+        self.assertEqual(len(seen), 1, seen)
+        self.assertIn(" fetch ", seen[0])
+        self.assertNotIn("synthetic", seen[0])
+
+    def test_failed_fetch_leaves_the_comment(self):
+        base = self.commit({"app.py": ""})
+        self.pull(base, "f" * 40)
+        self.assertIn("Fetching the pull request failed", self.publish(status=1))
+        self.assertEqual(self.github.writes(), [])

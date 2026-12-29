@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-for path in (".github/lib", ".github/actions/performance"):
+for path in ("checks", ".github/lib", ".github/actions/performance"):
     sys.path.insert(0, str(ROOT / path))
 
 import performance
