@@ -83,7 +83,7 @@ class Workflows(unittest.TestCase):
         found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), file.read_text())
         pins = [step["with"]["ref"] for step in steps(self.files["workflows/git-hooks.yml"])
                 if step.get("with", {}).get("repository") == "kvokka/dotfiles"]
-        self.assertEqual(pins, [found["currentDigest"]])
+        self.assertEqual(pins, [f"${{{{ inputs.dotfiles || '{found['currentDigest']}' }}}}"])
 
     def test_writing_job_never_checks_out_the_pull_request(self):
         jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]

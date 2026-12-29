@@ -55,6 +55,9 @@ before the hooks and must leave the tracked files unchanged:
       prepare: npm ci
 ```
 
+The dotfiles call the workflow too. They pass their own commit as `dotfiles`, so a pull request there tests the global
+hooks that it changes. Without this input the workflow uses the pinned commit.
+
 ### What fails the job
 
 - **Files:** the `pre-commit` hook runs in check mode on every tracked file and sees each one as staged. It fails on a failed
