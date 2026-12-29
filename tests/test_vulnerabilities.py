@@ -196,6 +196,29 @@ sys.exit(1)
         self.assertIn("2 actions", body)
         self.assertIn("No source covers `docker://alpine`, `o/shared`.", body)
 
+    def test_latest_release_of_an_action_comes_from_its_tags(self):
+        origin = self.base / "origin"
+        for command in (["init", "-q", str(origin)], *(["-C", str(origin), *rest] for rest in (
+                ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "docs: a", "--allow-empty"],
+                ["tag", "v9.0.0"], ["tag", "v46.0.1"], ["tag", "v46"], ["tag", "v50.0.0-beta"]))):
+            subprocess.run(["git", *command], env=self.env, check=True)
+        (self.base / ".gitconfig").write_text(f'[url "file://{origin}"]\ninsteadOf = https://github.com/o/old\n'
+                                              f'[url "file://{self.base}/missing"]\ninsteadOf = https://github.com/o/gone\n')
+        self.write(".github/workflows/a.yml", "jobs: {a: {steps: [{uses: o/old@v45.0.0}, {uses: o/gone@v1.0.0}]}}")
+        found = [advisory("github:o/old", "v45.0.0"), advisory("github:o/gone", "v1.0.0", "CVE-2026-2")]
+        self.program("mise", f"""
+names = sys.argv[sys.argv.index("--") + 1:]
+with open({str(self.base / "calls")!r}, "a") as log:
+    log.write(json.dumps([sys.argv[1:], os.listdir()]) + "\\n")
+old = "github:o/old@v45.0.0" in names
+print(json.dumps({{"vulnerabilities": json.loads({json.dumps(json.dumps(found))}) if old else [], "unchecked": []}}))
+sys.exit(old)
+""")
+        body = self.report()
+        self.assertEqual(self.asked()[1:], [["github:o/old@v46.0.1"]])
+        self.assertRegex(body, r"`o/old` `v45.0.0` in .*The latest release fixes it\.")
+        self.assertRegex(body, r"`o/gone` `v1.0.0` in .*The latest release is unknown\.")
+
     def test_files_of_the_repository_stay_data(self):
         """Nothing evaluates a template, loads a plugin or takes a name for an option."""
         marker = self.base / "ran"

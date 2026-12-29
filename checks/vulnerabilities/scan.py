@@ -21,7 +21,7 @@ LEVELS = ((9, "critical"), (7, "high"), (4, "medium"), (0, "low"))
 def program(*command, cwd, codes):
     """Return the result, or raise with the last words of the program."""
     # The settings of the caller for mise don't belong to the scan.
-    env = {key: value for key, value in os.environ.items() if key not in ("MISE_ENV", "MISE_LOCKED")}
+    env = {key: value for key, value in os.environ.items() if key not in ("MISE_ENV", "MISE_LOCKED")} | {"GIT_TERMINAL_PROMPT": "0"}
     if command[0] != "mise":
         for name in ("GH_TOKEN", "GITHUB_TOKEN", "MISE_GITHUB_TOKEN"):
             env.pop(name, None)
@@ -80,6 +80,17 @@ def answers(asked, version):
     return not asked[:1].isdigit() or f"{version}.".startswith(f"{asked}.")
 
 
+def release(action):
+    """Return the tag of the highest release of an action, or nothing if GitHub doesn't tell."""
+    address = f"https://github.com/{action.removeprefix('github:')}"
+    try:
+        answer = program("git", "ls-remote", "--tags", "--refs", address, cwd=None, codes=(0,))
+    except RuntimeError:
+        return ""
+    tags = re.findall(r"(?m)refs/tags/(v?\d+\.\d+\.\d+)$", answer.stdout)
+    return max(tags, key=order, default="")
+
+
 def tools(found, result):
     places = found.tools | found.actions
     report, missing = advisories(sorted(places))
@@ -87,7 +98,11 @@ def tools(found, result):
     result["uncovered"] |= {item["tool"].removeprefix("github:") if f"{item['tool']}@{item['version']}" in found.actions
                             else item["tool"] for item in report["unchecked"]}
     affected = sorted({item["tool"] for item in report["vulnerabilities"]})
-    latest, unknown = advisories([f"{name}@latest" for name in affected])
+    actions = {pin.rpartition("@")[0] for pin in found.actions}
+    # mise finds the latest release of a tool, but not of an action.
+    newest = {name: release(name) if name in actions else "latest" for name in affected}
+    latest, missing = advisories([f"{name}@{version}" for name, version in newest.items() if version])
+    unknown = {name for name, version in newest.items() if not version or f"{name}@{version}" in missing}
     still = {(item["tool"], item["id"]) for item in latest["vulnerabilities"]}
     for item in report["vulnerabilities"]:
         name = item["tool"]
@@ -95,7 +110,7 @@ def tools(found, result):
         result["findings"].append({
             "kind": "tool", "name": name.removeprefix("github:"), "version": item["version"], "where": places.get(asked, ""),
             "id": item["id"], "summary": item.get("summary") or "", "severity": item.get("severity") or "",
-            "update": None if f"{name}@latest" in unknown else (name, item["id"]) not in still, "fixed": "",
+            "update": None if name in unknown else (name, item["id"]) not in still, "fixed": "",
         })
 
 
