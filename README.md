@@ -7,6 +7,7 @@ Replace `REVISION` in the examples with the full hash of a commit on `main`.
 | [Git hooks](#git-hooks) | Runs the shared Git hooks and those of the project on a pull request |
 | [Laws and documentation](#laws-and-documentation) | Checks the documentation and reports changes to laws, owner decisions and documents |
 | [Commands](#commands) | The same checks for a commit or a terminal, and three more: markers, file length and changelog |
+| [Renovate preset](#renovate-preset) | Updates the pins of this repository, the mise tools and the actions of a project |
 | [Project checks](#project-checks) | Runs the project's `check` task within its time budget |
 | [Tool setup](#project-checks) | Installs the project's mise tools and Vale packages |
 | [Environment changes](#environment-changes) | Comments on changed variables in `mise.toml` |
@@ -193,6 +194,31 @@ loads. A later file can extend a preset of an earlier one. `ignore` takes
 [Git ignore patterns](https://git-scm.com/docs/gitignore#_pattern_format) and adds to the defaults. Every other key
 replaces its default. Other tools can keep settings in the same file. The commands skip a key they don't know outside `sourceFiles`.
 
+## Renovate preset
+
+One line in `renovate.json` takes the shared rules from the [preset](default.json) on `main`. Add the project's own rules
+below it:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>kvokka/gh-workflows"]
+}
+```
+
+- **Schedule:** pull requests arrive on Sundays and in the last week of December.
+- **This repository:** one pull request updates the commit in the workflows and in `mise.toml`. Write `# main` behind the
+  commit in a workflow, or Renovate skips it. Renovate can't update the checksum of the commands in `mise.lock`. Run
+  `mise lock http:gh-workflows` on its branch and leave the hash in the lockfile to that command. After an edit by hand
+  it keeps the old checksum.
+- **Tools:** a short version such as `1.7` stays short.
+- **Vulnerabilities:** the preset turns on the lookup in the [Open Source Vulnerabilities database](https://osv.dev). It
+  covers packages from registries such as npm and PyPI. The lookup skips `latest`, short versions and every tool that
+  mise installs from GitHub releases. For actions, Renovate reads the Dependabot alerts of the project, so turn them on
+  in its settings.
+
+Renovate finds `mise.toml` in the root and in `.config` by itself. Give any other path in `mise.managerFilePatterns`.
+
 ## Project checks
 
 `setup-checks` installs the project's mise tools. In a project with a `.vale.ini` it also restores or fetches the Vale
@@ -282,4 +308,4 @@ repository. They ignore the tools of the runner and of the calling project, beca
 
 Run `mise install`, then `mise run check`. The [checks](.github/workflows/checks.yml) of a pull request run the Git hooks
 workflow from the same commit. The pin of the dotfiles stands in
-[git-hooks.yml](.github/workflows/git-hooks.yml), and Renovate updates it.
+[git-hooks.yml](.github/workflows/git-hooks.yml), and [Renovate](renovate.json) updates it.

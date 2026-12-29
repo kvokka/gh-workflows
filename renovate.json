@@ -1,15 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "mode": "full",
-  "schedule": ["* * 24-31 12 *", "* * * * 0"],
-  "updateNotScheduled": false,
-  "packageRules": [
-    {
-      "matchManagers": ["mise"],
-      "matchDatasources": ["github-tags", "github-releases"],
-      "groupName": "{{{packageName}}}"
-    }
-  ],
+  "extends": ["github>kvokka/gh-workflows"],
   "customManagers": [
     {
       "description": "The commit of the global hooks",
