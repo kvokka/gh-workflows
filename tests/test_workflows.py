@@ -1,8 +1,11 @@
 """Check conventions that every workflow and action shares."""
 
 import json
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -94,6 +97,31 @@ class Workflows(unittest.TestCase):
                 self.assertRegex(name, manager["managerFilePatterns"][0].strip("/"))
                 found, = re.finditer(manager["matchStrings"][0].replace("(?<", "(?P<"), text)
                 self.assertIn(found["currentDigest"], text)
+
+    def test_commands_are_on_the_path_of_this_repository(self):
+        """The hook at the end of a session looks them up by name. Anywhere else they come from the action, never from a project."""
+        root = GITHUB.parent
+        commands = sorted(path.name for path in (root / "checks/bin").iterdir())
+        with tempfile.TemporaryDirectory() as project:
+            # A project under test can have programs with the same names.
+            for name in commands:
+                program = Path(project, "checks/bin", name)
+                program.parent.mkdir(parents=True, exist_ok=True)
+                program.write_text("#!/bin/sh\n")
+                program.chmod(0o755)
+            Path(project, "mise.toml").write_text('[env]\n_.path = ["checks/bin"]\n')
+            env = {"HOME": os.environ["HOME"], "PATH": f"{Path(shutil.which('mise')).parent}:/usr/bin:/bin", "MISE_LOCKED": "1", "MISE_OFFLINE": "1",
+                   "MISE_CONFIG_DIR": project, "MISE_STATE_DIR": f"{project}/state"}
+            found = subprocess.check_output(["mise", "-C", root, "exec", "python", "--", "sh", "-c", 'for name; do command -v "$name"; done', "sh", *commands],
+                                            cwd=project, env=env, text=True)
+        self.assertEqual(found.split(), [str(root / "checks/bin" / name) for name in commands])
+
+    def test_actions_start_the_commands_by_their_path(self):
+        names = "|".join(path.name for path in (GITHUB.parent / "checks/bin").iterdir())
+        for path in (*FILES, *GITHUB.glob("**/*.sh")):
+            code = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith(("#", "description:")))
+            with self.subTest(file=path.name):
+                self.assertNotRegex(code, rf"(?<![/\w-])(?:{names})(?![\w-])")
 
     def test_writing_job_gets_the_pull_request_as_data_alone(self):
         jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]
