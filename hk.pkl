@@ -1,0 +1,7 @@
+/// The hooks of this repository alone. The global ones come from the dotfiles of the owner.
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+steps {
+  ["ruff"] = Builtins.ruff
+}
