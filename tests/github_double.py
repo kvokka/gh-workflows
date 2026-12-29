@@ -20,7 +20,8 @@ class GitHub:
         test.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         gh = self.directory / "gh"
-        gh.write_text(f"#!{sys.executable} -ISB\n{PROGRAM.read_text()}")
+        # Without -B: a fresh Python has no bytecode of its library, and every request would compile it again.
+        gh.write_text(f"#!{sys.executable} -IS\n{PROGRAM.read_text()}")
         gh.chmod(0o755)
         environment = patch.dict(os.environ, GITHUB_REPOSITORY="o/project", GH_TOKEN="synthetic",
                                  PATH=f"{directory.name}{os.pathsep}{os.environ['PATH']}")
