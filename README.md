@@ -80,8 +80,6 @@ name: Laws and documentation
 on:
   pull_request:
     types: [opened, ready_for_review]
-  pull_request_target:
-    types: [opened, ready_for_review]
 permissions:
   contents: read
   pull-requests: write
@@ -90,13 +88,14 @@ jobs:
     uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@REVISION
 ```
 
-- **`documentation`** runs on `pull_request`: [`check-docs --offline`](#commands) on the files of the pull request. The
-  project needs a `.vale.ini`, and Python, Vale and Lychee in its `mise.toml`.
-- **`report`** runs on `pull_request_target` and keeps one comment with the output of [`report-laws`](#the-report). It can
-  write comments, so it fetches the two commits into an empty repository and reads their files as data. It never checks
-  out or runs anything of the pull request.
+- **`documentation`** runs [`check-docs --offline`](#commands) on the files of the pull request. The project needs a
+  `.vale.ini`, and Python, Vale and Lychee in its `mise.toml`.
+- **`report`** keeps one comment with the output of [`report-laws`](#the-report). It can write comments, so it fetches the
+  two commits into an empty repository and reads their files as data. It never checks out or runs anything of the pull
+  request.
 
-GitHub shows a skipped job for the other event of each run.
+On a pull request from a fork or from Dependabot, GitHub doesn't let a workflow comment. The report then appears in the
+summary of the run.
 
 ## Commands
 
@@ -226,7 +225,7 @@ jobs:
 ```yaml
 name: Review environment variables
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, ready_for_review]
 permissions:
   contents: read

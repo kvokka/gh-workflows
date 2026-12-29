@@ -18,7 +18,7 @@ class LawsComment(LawsProject):
         # The action asks the server for the commits. Git finds the repository of the test at that address.
         (self.home / "server.gitconfig").write_text(f'[url "file://{self.root}"]\ninsteadOf = https://example.org/o/project\n')
 
-    def publish(self, status=0, **env):
+    def publish(self, status=0, source="o/project", author="someone", **env):
         step = json.loads(subprocess.check_output(["yq", "-o=json", ".runs.steps[-1]", ACTION / "action.yml"]))
         values = {"github.action_path": str(ACTION), "github.token": "synthetic"}
         for key, text in step["env"].items():
@@ -26,11 +26,13 @@ class LawsComment(LawsProject):
                 text = text.replace(f"${{{{ {expression} }}}}", value)
             env.setdefault(key, text)
         event = self.home / "event.json"
-        event.write_text(json.dumps({"pull_request": {"number": 3}}))
+        event.write_text(json.dumps({"pull_request": {
+            "number": 3, "user": {"login": author}, "head": {"repo": source and {"full_name": source}}}}))
         result = subprocess.run(
             ["python3", "-B", ACTION / "comment.py"], cwd=self.home, text=True, capture_output=True, timeout=15,
             env={**self.env, "PATH": os.environ["PATH"], "GITHUB_SERVER_URL": "https://example.org", "GITHUB_REPOSITORY": "o/project",
-                 "GITHUB_EVENT_PATH": str(event), "GIT_CONFIG_GLOBAL": str(self.home / "server.gitconfig"), **env})
+                 "GITHUB_EVENT_PATH": str(event), "GITHUB_STEP_SUMMARY": str(self.home / "summary"),
+                 "GIT_CONFIG_GLOBAL": str(self.home / "server.gitconfig"), **env})
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertNotIn("synthetic", result.stdout + result.stderr)
         return result.stderr
@@ -53,6 +55,18 @@ class LawsComment(LawsProject):
                 local = self.run_report("--base", base)
                 self.assertIn("### Law sizes", local)
                 self.assertEqual(comment, "<!-- gh-workflows:laws -->\n" + local.rstrip("\n"))
+
+    def test_run_that_cannot_comment_shows_the_report_in_its_summary(self):
+        base, head = self.commit({"app.py": ""}), self.commit({"docs/a.md": "# A"})
+        self.pull(base, head)
+        # GitHub refuses these writes. The third repository no longer exists.
+        self.github.serve(permissions={"contents": "read", "pull-requests": "read"})
+        for source, author in (("fork/project", "someone"), ("o/project", "dependabot[bot]"), (None, "someone")):
+            with self.subTest(source=source, author=author):
+                (self.home / "summary").unlink(missing_ok=True)
+                self.publish(source=source, author=author)
+                self.assertEqual((self.home / "summary").read_text(), "<!-- gh-workflows:laws -->\n" + self.run_report("--base", base))
+                self.assertEqual(self.github.writes(), [])
 
     def test_comment_goes_when_nothing_is_left_to_report(self):
         base = self.commit({"app.py": "old"})
