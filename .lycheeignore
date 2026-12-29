@@ -1,6 +1,3 @@
-# Mise fills in the commit after this part of the address.
-^https[:]//github\.com/kvokka/gh-workflows/archive/$
-
 # The signer of hk in mise.lock names a workflow. It isn't the address of a page.
 ^https[:]//github\.com/jdx/hk/\.github/workflows/release\.yml$
 

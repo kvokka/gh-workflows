@@ -191,6 +191,46 @@ Vale.Repetition = suggestion
                 server.shutdown()
                 thread.join()
 
+    def test_nothing_to_check_fails(self):
+        for name in ("mise.toml", ".gitignore", ".vale.ini"):
+            (self.project / name).unlink()
+        self.assertIn("No file to check", self.check(status=1))
+        # Vale and Lychee can't read a binary file as prose.
+        (self.project / "logo.png").write_bytes(b"\0\1")
+        self.assertIn("No file to check", self.check(status=1))
+
+    def test_line_that_installs_the_commands_is_no_broken_link(self):
+        """The line of the README has a template where Lychee ends the address."""
+        line = re.search(r"```toml\n(\[tools\]\n.*?)```", (ROOT / "README.md").read_text(), re.DOTALL)[1]
+        asked = []
+
+        class Proxy(BaseHTTPRequestHandler):
+            def do_CONNECT(self):
+                asked.append(self.path)
+                self.send_error(403)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Proxy)
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        # No request leaves this machine, and every one fails.
+        proxy = f"http://127.0.0.1:{server.server_address[1]}"
+        self.env |= {name: proxy for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")}
+        self.write("mise.toml", line + "".join(f'{name} = "{TOOLS[name]}"\n' for name in ("vale", "lychee")))
+        self.check()
+        self.assertEqual(asked, [])
+        address = re.search(r'url = "([^{]+)', line)[1]
+        for link in (f"{address}missing.tar.gz", address.replace("gh-workflows", "other")):
+            with self.subTest(link=link):
+                self.write("guide.md", f"[Broken]({link})\n")
+                self.assertIn(link, self.check(status=1))
+        self.assertTrue(asked)
+
     def test_links_and_fragments(self):
         name = "laws/new law.md"
         self.write("guide.md", "# Getting started\n")
