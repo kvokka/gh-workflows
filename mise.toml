@@ -9,5 +9,7 @@ jq = "1.8.2"
 yq = "4.55.1"
 ruff = "0.17.8"
 
+"http:gh-workflows" = { version = "5730564ef321d8b8e01d8d0f46a0210c03875359", url = "https://github.com/kvokka/gh-workflows/archive/{{ version }}.tar.gz", strip_components = 1, bin_path = "checks/bin" }
+
 [task_config]
 includes = ["tasks.toml"]

@@ -71,6 +71,26 @@ url = "https://github.com/jdx/hk/releases/download/v2.19.0/hk-aarch64-apple-darw
 signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 repository_ids = { repository = "922514152" }
 
+[[tools."http:gh-workflows"]]
+version = "5730564ef321d8b8e01d8d0f46a0210c03875359"
+backend = "http:gh-workflows"
+specifiers = ["5730564ef321d8b8e01d8d0f46a0210c03875359"]
+
+[tools."http:gh-workflows".options]
+strip_components = "1"
+
+[tools."http:gh-workflows"."platforms.linux-arm64"]
+checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
+url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+
+[tools."http:gh-workflows"."platforms.linux-x64"]
+checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
+url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+
+[tools."http:gh-workflows"."platforms.macos-arm64"]
+checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
+url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+
 [[tools.jq]]
 version = "1.8.2"
 backend = "aqua:jqlang/jq"

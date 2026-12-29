@@ -5,7 +5,7 @@ import "hk:/Builtins.pkl"
 steps {
   ["ruff"] = Builtins.ruff
   // Other projects install these three and call them by name.
-  ["markers"] { check = "checks/bin/check-markers" }
-  ["file_lines"] { check = "checks/bin/check-file-lines {{files}}" }
-  ["changelog"] { check = "checks/bin/check-changelog" }
+  ["markers"] { check = "check-markers" }
+  ["file_lines"] { check = "check-file-lines {{files}}" }
+  ["changelog"] { check = "check-changelog" }
 }
