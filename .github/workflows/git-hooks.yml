@@ -56,7 +56,7 @@ jobs:
         run: bash .shared-hooks/gh-workflows/.github/lib/git-hooks/move.sh
       # This step knows only the project. With a mise.lock it installs with --locked, which refuses the global tools.
       - name: Install the tools of the project
-        uses: jdx/mise-action@v5.8.0
+        uses: jdx/mise-action@v5.9.0
         with:
           cache_key_prefix: git-hooks-${{ steps.shared.outputs.tools-hash }}
           # Save after the next step, so the cache holds the global tools too.

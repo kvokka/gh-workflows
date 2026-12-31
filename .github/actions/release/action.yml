@@ -15,7 +15,7 @@ runs:
   using: composite
   steps:
     # The program comes from the mise.toml and lockfile of this repository. The calling project can't change it.
-    - uses: jdx/mise-action@v5.8.0
+    - uses: jdx/mise-action@v5.9.0
       with:
         working_directory: ${{ github.action_path }}/../../..
         # The next step installs just the tool it runs, and only for itself.
