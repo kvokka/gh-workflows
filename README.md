@@ -259,6 +259,24 @@ Run `check-docs` in the root of the project. It checks every file that Git doesn
 fails if it finds none. `--offline` leaves out links to the web. It runs the versions of Vale and Lychee that `mise.toml`
 pins and reports a missing one. After five minutes it stops both. A timeout or an interruption keeps the findings so far.
 
+Lychee requests the web links that people follow. By default it leaves out the addresses that programs call:
+
+| Address | Requested |
+| --- | --- |
+| In a document, such as Markdown, HTML, reStructuredText, AsciiDoc, plain text or a `LICENSE` file | Yes |
+| In a comment of any other file or a Python docstring | Yes |
+| In a value or a string of any other file, such as `url = "https://api.openai.com/v1"` | No |
+| On `localhost` or a private IP address | No |
+| With a host name of a private network: without a dot, or in `.internal` or `.local` | No |
+| With a brace that a template or code fills in, such as `https://github.com/{owner}` | No |
+
+Local links stay in the check everywhere. A comment starts with `#`, `//`, `/*`, `<!--` or `{#`, or a line with `;` or `--`.
+Such a mark inside a string can bring one more address into the check.
+
+To leave out other addresses, add patterns to `.lycheeignore` or to `exclude` in `lychee.toml`. To request one that the
+last two rows leave out, add a pattern to `include` there. The setting `preprocess` has no effect in an online check, because
+`check-docs` uses it to find the comments.
+
 Lychee skips a lockfile with a mark of its tool. The mark can stand in the first comment, as in `mise.lock` and
 `Cargo.lock`. For a lockfile without comments, set `linguist-generated` in `.gitattributes`.
 
