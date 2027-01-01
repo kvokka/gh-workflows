@@ -259,6 +259,8 @@ class GitHooks(unittest.TestCase):
         runner = self.base / "runner"
         runner.mkdir()
         files = {"GITHUB_ENV": str(runner / "env"), "GITHUB_OUTPUT": str(runner / "output"), "RUNNER_TEMP": str(runner)}
+        result = self.runner(ROOT / ".github/actions/isolate-mise/setup.sh", GITHUB_WORKSPACE=str(self.root), **files)
+        self.assertEqual(result.returncode, 0, result.stderr)
         result = self.runner(".shared-hooks/gh-workflows/.github/lib/git-hooks/move.sh", **files)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.git("status", "--porcelain"), "")

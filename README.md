@@ -15,6 +15,30 @@ Replace `VERSION` in the examples with the tag of the
 | [Environment changes](#environment-changes) | Comments on changed variables in `mise.toml` |
 | [Action durations](#action-durations) | Comments on steps that became slow |
 
+## Choose a runner
+
+Git hooks, Laws and documentation, and Release use `ubuntu-latest` by default.
+Public repositories always use GitHub-hosted runners, even when the caller sets `runner`.
+
+In a private repository, pass one Linux runner label as a string. Replace
+`private-linux` with your label in this job fragment.
+
+```yaml
+  hooks:
+    uses: kvokka/gh-workflows/.github/workflows/git-hooks.yml@VERSION
+    with:
+      runner: private-linux
+```
+
+The label applies to every job on a push to the default branch or a pull request that a user opens
+from the same repository. Forks, bot authors, Dependabot runs on pull requests, other events and an empty
+label use `ubuntu-latest`. If no runner matches the label, the job waits in the queue.
+
+Restrict runner access in GitHub to repositories where you trust everyone who can push.
+You need a Docker daemon if your own tasks use one.
+On a self-hosted runner, each job starts with fresh mise settings and state. Installed tools stay on the
+machine. The workflows leave them out of the GitHub Actions cache.
+
 ## Git hooks
 
 The workflow runs the global [hk](https://hk.jdx.dev) hooks of [the dotfiles](https://github.com/kvokka/dotfiles)
@@ -172,7 +196,7 @@ for an approval. Leave them waiting: the release runs the [project checks](#proj
 4. Add `.release-please-manifest.json` with the version of the last release, such as `{ ".": "0.0.1" }`. The tag of
    that release starts with `v`.
 5. If the release has files, write a mise task that puts them into `dist` and name it in `files`. The task finds the
-   version in `.release-please-manifest.json`. Without files, leave out `with`.
+   version in `.release-please-manifest.json`. Without files, leave out `files`.
 
 Commit messages decide on the version: `fix` and other types raise the patch version, `feat` the minor one, and a breaking
 change the major one, or the minor one before 1.0.
