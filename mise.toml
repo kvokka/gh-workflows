@@ -10,7 +10,7 @@ yq = "4.55.1"
 ruff = "0.17.8"
 # check-docs runs these two.
 vale = "3.33.2"
-lychee = "0.24.2"
+lychee = "0.25.0"
 
 [env]
 # Whoever works here finds the commands by name, as in a project that installs them.
