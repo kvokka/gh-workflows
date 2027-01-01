@@ -18,9 +18,8 @@ runs:
     - uses: jdx/mise-action@v5.8.0
       with:
         working_directory: ${{ github.action_path }}/../../..
-        # The next step installs just the tool it runs, and only for itself.
-        install: false
-        cache: false
+        # Share one cache across the two reports and the release jobs.
+        install_args: python yq gh
         env: false
         add_shims_to_path: false
     - id: release

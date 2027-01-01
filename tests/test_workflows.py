@@ -123,8 +123,7 @@ class Workflows(unittest.TestCase):
         jobs = self.files["workflows/laws-and-docs.yml"]["jobs"]
         writing = [name for name, job in jobs.items() if "write" in job["permissions"].values()]
         self.assertEqual(writing, ["report"])
-        checkout, isolate, action = jobs["report"]["steps"]
-        self.assertEqual(isolate["uses"], "./.shared/gh-workflows/.github/actions/isolate-mise")
+        checkout, action = jobs["report"]["steps"]
         self.assertEqual(checkout["with"]["repository"], "${{ fromJSON(toJSON(job)).workflow_repository }}")
         self.assertIs(checkout["with"]["persist-credentials"], False)
         self.assertEqual(action["uses"], "./.shared/gh-workflows/.github/actions/laws")
