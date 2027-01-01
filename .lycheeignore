@@ -1,5 +1,0 @@
-# Renovate fills in the name of the dependency.
-^https[:]//github\.com/%7B%7B%7BdepName%7D%7D%7D$
-
-# The tests start a server on this machine.
-^http[:]//127[.]0[.]0[.]1/$

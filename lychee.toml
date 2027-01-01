@@ -1,0 +1,2 @@
+# The tests invent this domain. Lychee skips the reserved ones, such as .test, by itself, so they can't stand in for the web.
+exclude = ["^http[:]//[a-z.]+[.]fixture"]

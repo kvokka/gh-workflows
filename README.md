@@ -259,6 +259,26 @@ Run `check-docs` in the root of the project. It checks every file that Git doesn
 fails if it finds none. `--offline` leaves out links to the web. It runs the versions of Vale and Lychee that `mise.toml`
 pins and reports a missing one. After five minutes it stops both. A timeout or an interruption keeps the findings so far.
 
+Without `--offline`, Lychee requests every web address in these files, also in the values of a configuration. It leaves out
+addresses that have no public page in any project:
+
+- `localhost` and private IP addresses.
+- Host names of a private network: without a dot, or in `.internal` or `.local`.
+- Addresses with a brace that a template or code fills in, such as `https://github.com/{owner}`.
+
+Put the exceptions of the project in `lychee.toml` in its root, each with the reason. They add to the defaults:
+
+```toml
+# Files whose addresses only programs call. Lychee skips them as a whole, with their local links.
+exclude_path = ["^config/models[.]json$"]
+
+# The base URL of an API has no page.
+exclude = ["^https[:]//api[.]example[.]com/v1$"]
+```
+
+`[:]` keeps Lychee from reading the pattern as a link. `.lycheeignore` takes patterns for addresses too. To request an
+address that the last two defaults leave out, add a pattern to `include`.
+
 Lychee skips a lockfile with a mark of its tool. The mark can stand in the first comment, as in `mise.lock` and
 `Cargo.lock`. For a lockfile without comments, set `linguist-generated` in `.gitattributes`.
 

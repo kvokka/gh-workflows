@@ -9,6 +9,7 @@ import tempfile
 import time
 import tomllib
 import unittest
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -154,13 +155,15 @@ Vale.Repetition = suggestion
         self.write("second.txt", "Local target\n")
         self.check()
 
-    def test_web_links_are_cached_and_stay_out_of_an_offline_check(self):
+    @contextmanager
+    def web(self):
+        """Stand in for the web as a proxy. Yield the addresses it gets. Those that end in /guide exist."""
         requests = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 requests.append(self.path)
-                self.send_response(200 if self.path == "/guide" else 404)
+                self.send_response(200 if self.path.endswith("/guide") else 404)
                 self.end_headers()
 
             def log_message(self, *args):
@@ -169,27 +172,56 @@ Vale.Repetition = suggestion
         with HTTPServer(("127.0.0.1", 0), Handler) as server:
             thread = Thread(target=server.serve_forever)
             thread.start()
+            self.env["http_proxy"] = f"http://127.0.0.1:{server.server_port}"
             try:
-                host, port = server.server_address
-                base = f"http://{host}:{port}"
-                self.write("guide.md", f"[Guide]({base}/guide)\n")
-                self.write("index.md", "[Local](local.md)\nRead the the guide.\n")
-                report = self.check(offline=True, status=1)
-                self.assertIn("local.md", report)
-                self.assertIn("Vale.Repetition", report)
-                self.write("index.md", "[Local](guide.md)\n")
-                self.check(offline=True)
-                self.assertEqual(requests, [])
-                self.check()
-                self.assertEqual(requests, ["/guide"])
-                self.assertTrue((self.project / ".lycheecache").stat().st_size)
-                self.write("example.py", f"# See {base}/missing\n")
-                self.assertIn(f"{base}/missing", self.check(status=1))
-                self.assertEqual(requests.count("/guide"), 1)
-                self.assertIn("/missing", requests)
+                yield requests
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_web_links_are_cached_and_stay_out_of_an_offline_check(self):
+        with self.web() as requests:
+            self.write("guide.md", "[Guide](http://docs.fixture/guide)\n")
+            self.write("index.md", "[Local](local.md)\nRead the the guide.\n")
+            report = self.check(offline=True, status=1)
+            self.assertIn("local.md", report)
+            self.assertIn("Vale.Repetition", report)
+            self.write("index.md", "[Local](guide.md)\n")
+            self.check(offline=True)
+            self.assertEqual(requests, [])
+            self.check()
+            self.assertEqual(requests, ["http://docs.fixture/guide"])
+            self.assertTrue((self.project / ".lycheecache").stat().st_size)
+            self.write("example.py", "# See http://docs.fixture/missing\n")
+            self.assertIn("http://docs.fixture/missing", self.check(status=1))
+            self.assertEqual(requests.count("http://docs.fixture/guide"), 1)
+            self.assertIn("http://docs.fixture/missing", requests)
+
+    def test_addresses_without_a_public_page_get_no_request(self):
+        with self.web() as requests:
+            self.write("guide.md", """# Guide
+
+http://localhost:8200/ http://127.0.0.1/ http://192.168.1.2/ http://backend:8200/ http://backend
+http://host.docker.internal:5373/ http://printer.local/ http://docs.fixture/{name}/
+""")
+            self.check()
+            self.assertEqual(requests, [])
+            links = {"http://internal.fixture/a", "http://docs.fixture/internal", "http://docs.fixture/x.local/", "http://docs.fixture:81/b"}
+            self.write("guide.md", "\n".join(links))
+            self.check(status=1)
+            self.assertEqual(set(requests), links)
+
+    def test_projects_add_their_own_exceptions(self):
+        with self.web() as requests:
+            self.write("guide.md", "http://one.fixture/ http://two.fixture/ http://three.fixture/ http://backend/ http://frontend/\n")
+            self.write(".lycheeignore", "^http://one[.]fixture/$\n")
+            self.write("lychee.toml", """exclude = ["^http://two[.]fixture/$"]
+include = ["^http://backend/$"]
+exclude_path = ["^app/"]
+""")
+            self.write("app/settings.toml", 'url = "http://api.fixture/v1"\n')
+            self.check(status=1)
+            self.assertEqual(set(requests), {"http://three.fixture/", "http://backend/"})
 
     def test_nothing_to_check_fails(self):
         for name in ("mise.toml", ".gitignore", ".vale.ini"):

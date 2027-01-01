@@ -21,6 +21,14 @@ from generated import lockfiles
 
 # Seconds for the whole check.
 LIMIT = 300
+# Addresses without a public page in any project. A project adds its own to lychee.toml.
+WEB = (
+    "--exclude-all-private",
+    # Names that only a local network resolves: a single label as in Compose, and the domains reserved for private use.
+    r"--exclude=^https?://([^/.:]+|[^/:]+\.(internal|local))(:\d+)?(/|$)",
+    # A brace, which a template or code still has to fill in.
+    "--exclude=(?i)^https?://.*%7B",
+)
 
 
 def is_binary(path):
@@ -107,7 +115,7 @@ def check(files, *, offline=False):
     prose = prose_tool and run(prose_tool, "sync", *vale, "--if-needed", "--plain-progress", deadline=deadline)
     if prose:
         prose = run(prose_tool, *vale, "--cache", "--output=line", "--", *files, deadline=deadline, findings=True)
-    options = ["--offline"] if offline else []
+    options = ["--offline"] if offline else WEB
     # Nobody writes or follows the links there, and a service can refuse so many requests.
     skipped = lockfiles(files)
     pages = [name for name in files if name not in skipped]
