@@ -77,7 +77,7 @@ Vale.Repetition = suggestion
     def test_versions_come_from_the_project_alone(self):
         base = self.base / "base"
         base.mkdir()
-        for name in ("sh", "python3", "git", "env", "cat", "grep"):
+        for name in ("sh", "python3", "git", "env"):
             (base / name).symlink_to(shutil.which(name))
         self.write("guide.md", "Read the the [guide](missing.md).\n")
         self.env["PATH"] = str(base)
@@ -197,36 +197,6 @@ Vale.Repetition = suggestion
             self.assertEqual(requests.count("http://docs.fixture/guide"), 1)
             self.assertIn("http://docs.fixture/missing", requests)
 
-    def test_web_addresses_outside_comments_get_no_request(self):
-        dead, api = "http://docs.fixture/dead", "http://api.fixture/v1"
-        with self.web() as requests:
-            self.write("app/settings.toml", f'# The API\nurl = "{api}" # See {dead}\n')
-            report = self.check(status=1)
-            self.assertIn("[app/settings.toml]", report)
-            # The place in the file, not in what the filter prints.
-            self.assertIn(f"{dead} (at 2:37)", report)
-            self.assertNotIn(api, report)
-            self.assertEqual(set(requests), {dead})
-            (self.project / "app/settings.toml").unlink()
-            for name, text in {
-                "compose.yaml": f"url: {api}#top\n# {dead}\n",
-                "run.sh": f"curl --retry 3 {api} # {dead}\n",
-                "tool": f"#!/usr/bin/env python3\nURL = '{api}'\ndef run():\n    \"\"\"Run.\n\n    {dead}\n    \"\"\"\n",
-                "module.py": f'"""{dead}"""\nTEXT = """\n{api}\n""", "issue #1 {api}"\n',
-                "broken.py": f"url = '{api}' {{{{ # {dead}\n",
-                "client.js": f"/**\n * Client.\n * {dead}\n */\nfetch(`PR #${{id}}: {api}`);// Call\n",
-                "logo.svg": f'<svg xmlns="{api}"><!-- Source:\n{dead} --></svg>\n',
-                "app.ini": f"; {dead}\nurl = {api}\n",
-                "query.sql": f"-- {dead}\nSELECT '{api}';\n",
-                "page.tera": f"{{# Page:\n{dead} #}}\n{{% set url = '{api}' %}}\n",
-                "NOTICE": f"{dead}\n", "guide.md.tera": f"[Guide]({dead})\n", "guide.md": f"[Guide]({dead})\n",
-            }.items():
-                with self.subTest(name=name):
-                    requests.clear()
-                    self.write(name, text)
-                    self.assertIn(f"[{name}]", self.check(name, status=1))
-                    self.assertEqual(set(requests), {dead})
-
     def test_addresses_without_a_public_page_get_no_request(self):
         with self.web() as requests:
             self.write("guide.md", """# Guide
@@ -245,7 +215,11 @@ http://host.docker.internal:5373/ http://printer.local/ http://docs.fixture/{nam
         with self.web() as requests:
             self.write("guide.md", "http://one.fixture/ http://two.fixture/ http://three.fixture/ http://backend/ http://frontend/\n")
             self.write(".lycheeignore", "^http://one[.]fixture/$\n")
-            self.write("lychee.toml", 'exclude = ["^http://two[.]fixture/$"]\ninclude = ["^http://backend/$"]\n')
+            self.write("lychee.toml", """exclude = ["^http://two[.]fixture/$"]
+include = ["^http://backend/$"]
+exclude_path = ["^app/"]
+""")
+            self.write("app/settings.toml", 'url = "http://api.fixture/v1"\n')
             self.check(status=1)
             self.assertEqual(set(requests), {"http://three.fixture/", "http://backend/"})
 

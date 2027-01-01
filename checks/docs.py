@@ -21,10 +21,8 @@ from generated import lockfiles
 
 # Seconds for the whole check.
 LIMIT = 300
-# An online check requests the links that people follow.
+# Addresses without a public page in any project. A project adds its own to lychee.toml.
 WEB = (
-    # Blanks out the addresses that only programs read.
-    f"--preprocess={Path(__file__).resolve().with_name('links.sh')}",
     "--exclude-all-private",
     # Names that only a local network resolves: a single label as in Compose, and the domains reserved for private use.
     r"--exclude=^https?://([^/.:]+|[^/:]+\.(internal|local))(:\d+)?(/|$)",
