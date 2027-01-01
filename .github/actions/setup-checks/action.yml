@@ -4,6 +4,8 @@ runs:
   using: composite
   steps:
     - uses: jdx/mise-action@v5.8.0
+      with:
+        cache: ${{ runner.environment == 'github-hosted' }}
     - name: Restore Vale packages and grammars
       id: cache
       uses: actions/cache/restore@v6.1.0

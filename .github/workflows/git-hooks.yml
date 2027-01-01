@@ -4,6 +4,10 @@ name: Git hooks
 on:
   workflow_call:
     inputs:
+      runner:
+        description: Linux runner label for trusted events in a private repository.
+        type: string
+        default: ubuntu-latest
       prepare:
         description: Command that installs what the project's own hooks need besides its mise tools, such as `npm ci`.
         type: string
@@ -23,7 +27,14 @@ concurrency:
 jobs:
   hooks:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ github.event.repository.private &&
+       ((github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]') ||
+       (github.event_name == 'push' && github.ref_type == 'branch' &&
+       github.ref_name == github.event.repository.default_branch)) &&
+       inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 15
     env:
       BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -43,6 +54,7 @@ jobs:
           ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           path: .shared-hooks/gh-workflows
           persist-credentials: false
+      - uses: ./.shared-hooks/gh-workflows/.github/actions/isolate-mise
       # The only pin of the global hooks. Renovate moves it along the default branch of the dotfiles.
       - name: Check out the global hooks
         uses: actions/checkout@v7.0.1
@@ -58,6 +70,7 @@ jobs:
       - name: Install the tools of the project
         uses: jdx/mise-action@v5.8.0
         with:
+          cache: ${{ runner.environment == 'github-hosted' }}
           cache_key_prefix: git-hooks-${{ steps.shared.outputs.tools-hash }}
           # Save after the next step, so the cache holds the global tools too.
           cache_save_post: true
