@@ -1,9 +1,0 @@
-name: Isolate mise settings
-description: Keep the settings of a reused runner out of locked installs.
-runs:
-  using: composite
-  steps:
-    - name: Use fresh settings for this job
-      if: runner.environment == 'self-hosted'
-      shell: bash
-      run: bash "$GITHUB_ACTION_PATH/setup.sh"

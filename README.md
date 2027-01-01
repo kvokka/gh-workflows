@@ -17,11 +17,11 @@ Replace `VERSION` in the examples with the tag of the
 
 ## Choose a runner
 
-Git hooks, Laws and documentation, and Release use `ubuntu-latest` by default.
-Public repositories always use GitHub-hosted runners, even when the caller sets `runner`.
+Git hooks, Laws and documentation, and Release pass the string input `runner` straight to
+`runs-on` for every job. Omit it to use `ubuntu-latest`. Keep this default for public projects
+and untrusted pull requests. The caller decides which runs can use a private runner.
 
-In a private repository, pass one Linux runner label as a string. Replace
-`private-linux` with your label in this job fragment.
+For trusted runs, pass one Linux runner label. Replace `private-linux` with your label in this job fragment.
 
 ```yaml
   hooks:
@@ -30,14 +30,9 @@ In a private repository, pass one Linux runner label as a string. Replace
       runner: private-linux
 ```
 
-The label applies to every job on a push to the default branch or a pull request that a user opens
-from the same repository. Forks, bot authors, Dependabot runs on pull requests, other events and an empty
-label use `ubuntu-latest`. If no runner matches the label, the job waits in the queue.
-
-Restrict runner access in GitHub to repositories where you trust everyone who can push.
-You need a Docker daemon if your own tasks use one.
-On a self-hosted runner, each job starts with fresh mise settings and state. Installed tools stay on the
-machine. The workflows leave them out of the GitHub Actions cache.
+The workflows reuse matching tools from the runner's mise installation and the GitHub Actions cache.
+To share installed tools across job homes, set `MISE_SHARED_INSTALL_DIRS` on the runner to the absolute path
+of its mise `installs` directory. Leave it unset to use the job's own installation. The workflows run without Docker unless your tasks need it.
 
 ## Git hooks
 
@@ -473,7 +468,7 @@ jobs:
 To refresh the comment by hand, add `workflow_dispatch` with a required input `pull_request` and let `if` accept it.
 
 The reports install their own programs from the [mise.toml](mise.toml) and [lockfile](mise.lock) of this
-repository. They ignore the tools of the runner and of the calling project, because they can write comments.
+repository. The lockfile determines which versions the reports use, even when the runner has other versions.
 
 ## Development
 
