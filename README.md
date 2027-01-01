@@ -355,7 +355,7 @@ below it:
 }
 ```
 
-- **Schedule:** pull requests arrive on Sundays and in the last week of December.
+- **Schedule.** Renovate can create and update branches all day on Sundays. It uses Coordinated Universal Time by default.
 - **This repository:** one pull request moves the workflows, `mise.toml` and `mise.lock` to a new release. Pin the workflows
   and the commands to its tag.
 - **Tools:** a short version such as `1.7` stays short.
